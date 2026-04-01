@@ -5,6 +5,10 @@ export async function handleDumpRawDataCommand(payload) {
     return ephemeralResponse("Unauthorized slack user - see environment variables");
   }
 
+  if (!payload?.workspaceId) {
+    return ephemeralResponse("Slack request did not include workspace information.");
+  }
+
   const supabase = createSupabaseAdminClient();
 
   if (!supabase) {
@@ -16,9 +20,9 @@ export async function handleDumpRawDataCommand(payload) {
     { data: salesData, error: salesError },
     { data: leaderboardData, error: leaderboardError }
   ] = await Promise.all([
-    supabase.from("config").select("*"),
-    supabase.from("sales_data").select("*"),
-    supabase.from("leaderboard_all_time").select("*")
+    supabase.from("config").select("*").eq("workspace_id", payload.workspaceId),
+    supabase.from("sales_data").select("*").eq("workspace_id", payload.workspaceId),
+    supabase.from("leaderboard_all_time").select("*").eq("workspace_id", payload.workspaceId)
   ]);
 
   if (configError || salesError || leaderboardError) {
@@ -35,7 +39,7 @@ export async function handleDumpRawDataCommand(payload) {
 
   return ephemeralResponse(
     [
-      "*Raw data dump:*",
+      `*Raw data dump for workspace ${payload.workspaceId}:*`,
       formatSlackCodeBlock("config", configData),
       formatSlackCodeBlock("sales_data", salesData),
       formatSlackCodeBlock("leaderboard_all_time", leaderboardData)

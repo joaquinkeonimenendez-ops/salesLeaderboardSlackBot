@@ -1,5 +1,4 @@
 import {
-  buildAllTimeLeaderboardParts,
   createSupabaseAdminClient,
   formatCurrency,
   ephemeralResponse,
@@ -58,38 +57,14 @@ export async function handleSaleCommand(payload) {
   const leaderboardMessageTsList = normalizeLeaderboardMessageTsList(configRow);
   const updatesChannelId = configRow?.updates_channel_id;
 
-  const { data: existingLeaderboardRow, error: leaderboardFetchError } = await supabase
-    .from("leaderboard_all_time")
-    .select("total_annual_premium, sale_count")
-    .eq("workspace_id", payload.workspaceId)
-    .eq("user_id", payload.userId)
-    .maybeSingle();
+  const { error: leaderboardUpdateError } = await supabase.rpc("increment_leaderboard_totals", {
+    input_workspace_id: payload.workspaceId,
+    input_user_id: payload.userId,
+    input_annual_premium: parsedSale.annualPremium
+  });
 
-  if (leaderboardFetchError) {
-    responseLines.push(`Failed to update leaderboard totals.\n${leaderboardFetchError.message}`);
-  } else {
-    const nextTotalAnnualPremium =
-      Number(existingLeaderboardRow?.total_annual_premium ?? 0) + parsedSale.annualPremium;
-    const nextSaleCount = Number(existingLeaderboardRow?.sale_count ?? 0) + 1;
-
-    const { error: leaderboardUpsertError } = await supabase
-      .from("leaderboard_all_time")
-      .upsert(
-        {
-          workspace_id: payload.workspaceId,
-          user_id: payload.userId,
-          total_annual_premium: nextTotalAnnualPremium,
-          sale_count: nextSaleCount,
-          updated_at: new Date().toISOString()
-        },
-        {
-          onConflict: "workspace_id,user_id"
-        }
-      );
-
-    if (leaderboardUpsertError) {
-      responseLines.push(`Failed to update leaderboard totals.\n${leaderboardUpsertError.message}`);
-    }
+  if (leaderboardUpdateError) {
+    responseLines.push(`Failed to update leaderboard totals.\n${leaderboardUpdateError.message}`);
   }
 
   if (!salesChannelId) {
