@@ -270,7 +270,9 @@ export async function buildAllTimeLeaderboardParts(supabase, workspaceId) {
   }
 
   const parts = rowGroups.map((part, partIndex) => {
-    const lines = [`Part ${partIndex + 1} of ${rowGroups.length}`];
+    const lines = partIndex === 0
+      ? ["*All time leaderboard*", `Part ${partIndex + 1} of ${rowGroups.length}`]
+      : [`Part ${partIndex + 1} of ${rowGroups.length}`];
 
     for (const [rowIndex, row] of part.entries()) {
       const rank = partIndex * partSize + rowIndex + 1;
@@ -372,3 +374,4 @@ export async function POST(request) {
 
   return handler(payload);
 }
+
