@@ -1,15 +1,24 @@
-module.exports = (req, res) => {
-  if (req.method !== "POST") {
-    res.setHeader("Allow", "POST");
-    return res.status(405).send("Method Not Allowed");
+export function GET() {
+  return new Response("Method Not Allowed", {
+    status: 405,
+    headers: {
+      Allow: "POST"
+    }
+  });
+}
+
+export async function POST(request) {
+  const formData = await request.formData();
+  const command = formData.get("command");
+
+  if (command !== "/hello") {
+    return new Response("Unknown command", {
+      status: 404
+    });
   }
 
-  if (req.body?.command !== "/hello") {
-    return res.status(404).send("Unknown command");
-  }
-
-  return res.status(200).json({
+  return Response.json({
     response_type: "ephemeral",
     text: "Hello World!"
   });
-};
+}

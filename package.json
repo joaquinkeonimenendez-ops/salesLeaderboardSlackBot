@@ -2,6 +2,7 @@
   "name": "slackbot",
   "version": "1.0.0",
   "description": "Minimal Slack slash command bot for Vercel",
+  "type": "module",
   "scripts": {
     "dev": "vercel dev"
   },
