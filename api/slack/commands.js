@@ -205,7 +205,43 @@ export async function updateSlackMessage(channel, ts, text) {
   };
 }
 
-export async function buildAllTimeLeaderboardText(supabase, workspaceId) {
+export async function deleteSlackMessage(channel, ts) {
+  const result = await callSlackApi("chat.delete", {
+    channel,
+    ts
+  });
+
+  if (result.error) {
+    return {
+      error: result.error
+    };
+  }
+
+  return {
+    error: null
+  };
+}
+
+export function normalizeLeaderboardMessageTsList(configRow) {
+  if (Array.isArray(configRow?.leaderboard_message_ts_list)) {
+    return configRow.leaderboard_message_ts_list.filter(Boolean);
+  }
+
+  if (typeof configRow?.leaderboard_message_ts_list === "string") {
+    try {
+      const parsed = JSON.parse(configRow.leaderboard_message_ts_list);
+      if (Array.isArray(parsed)) {
+        return parsed.filter(Boolean);
+      }
+    } catch {
+      return configRow.leaderboard_message_ts_list ? [configRow.leaderboard_message_ts_list] : [];
+    }
+  }
+
+  return [];
+}
+
+export async function buildAllTimeLeaderboardParts(supabase, workspaceId) {
   const { data, error } = await supabase
     .from("leaderboard_all_time")
     .select("user_id, sale_count, total_annual_premium")
@@ -222,34 +258,35 @@ export async function buildAllTimeLeaderboardText(supabase, workspaceId) {
   if (!data || data.length === 0) {
     return {
       error: null,
-      text: "Part 1 of 1\nNo sales recorded yet."
+      parts: ["Part 1 of 1\nNo sales recorded yet."]
     };
   }
 
   const partSize = 20;
-  const parts = [];
+  const rowGroups = [];
 
   for (let index = 0; index < data.length; index += partSize) {
-    parts.push(data.slice(index, index + partSize));
+    rowGroups.push(data.slice(index, index + partSize));
   }
 
-  const text = parts
-    .map((part, partIndex) => {
-      const lines = [`Part ${partIndex + 1} of ${parts.length}`];
+  const parts = rowGroups.map((part, partIndex) => {
+    const lines = [`Part ${partIndex + 1} of ${rowGroups.length}`];
 
-      for (const row of part) {
-        lines.push(
-          `<@${row.user_id}> - ${row.sale_count} sales - ${formatLeaderboardCurrency(row.total_annual_premium)}`
-        );
-      }
+    for (const [rowIndex, row] of part.entries()) {
+      const rank = partIndex * partSize + rowIndex + 1;
+      const rankLabel =
+        rank === 1 ? "\u{1F947}" : rank === 2 ? "\u{1F948}" : rank === 3 ? "\u{1F949}" : `${rank}.`;
+      lines.push(
+        `${rankLabel} <@${row.user_id}> - ${row.sale_count} sales - ${formatLeaderboardCurrency(row.total_annual_premium)}`
+      );
+    }
 
-      return lines.join("\n");
-    })
-    .join("\n\n");
+    return lines.join("\n");
+  });
 
   return {
     error: null,
-    text
+    parts
   };
 }
 
