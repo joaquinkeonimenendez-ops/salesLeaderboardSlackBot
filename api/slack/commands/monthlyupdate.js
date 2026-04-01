@@ -1,4 +1,5 @@
 import {
+  buildMonthlySalesReportParts,
   createSupabaseAdminClient,
   inChannelResponse,
   postSlackMessage
@@ -29,13 +30,18 @@ export async function handleMonthlyUpdateCommand(payload) {
     return inChannelResponse("Updates channel not set");
   }
 
-  const { error: slackPostError } = await postSlackMessage(
-    configRow.updates_channel_id,
-    "Monthly update placeholder. Functionality for this command will be added soon."
-  );
+  const report = await buildMonthlySalesReportParts(supabase, payload.workspaceId);
 
-  if (slackPostError) {
-    return inChannelResponse(`Failed to post monthly update.\n${slackPostError}`);
+  if (report.error) {
+    return inChannelResponse(`Failed to build monthly report.\n${report.error}`);
+  }
+
+  for (const partText of report.parts) {
+    const { error: slackPostError } = await postSlackMessage(configRow.updates_channel_id, partText);
+
+    if (slackPostError) {
+      return inChannelResponse(`Failed to post monthly update.\n${slackPostError}`);
+    }
   }
 
   return inChannelResponse(`Monthly update sent to <#${configRow.updates_channel_id}>.`);

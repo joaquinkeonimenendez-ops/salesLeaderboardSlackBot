@@ -1,4 +1,5 @@
 import {
+  buildWeeklySalesReportParts,
   createSupabaseAdminClient,
   inChannelResponse,
   postSlackMessage
@@ -29,13 +30,18 @@ export async function handleWeeklyUpdateCommand(payload) {
     return inChannelResponse("Updates channel not set");
   }
 
-  const { error: slackPostError } = await postSlackMessage(
-    configRow.updates_channel_id,
-    "Weekly update placeholder. Functionality for this command will be added soon."
-  );
+  const report = await buildWeeklySalesReportParts(supabase, payload.workspaceId);
 
-  if (slackPostError) {
-    return inChannelResponse(`Failed to post weekly update.\n${slackPostError}`);
+  if (report.error) {
+    return inChannelResponse(`Failed to build weekly report.\n${report.error}`);
+  }
+
+  for (const partText of report.parts) {
+    const { error: slackPostError } = await postSlackMessage(configRow.updates_channel_id, partText);
+
+    if (slackPostError) {
+      return inChannelResponse(`Failed to post weekly update.\n${slackPostError}`);
+    }
   }
 
   return inChannelResponse(`Weekly update sent to <#${configRow.updates_channel_id}>.`);

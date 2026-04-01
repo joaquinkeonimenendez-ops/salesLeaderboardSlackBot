@@ -3,12 +3,12 @@ import { createClient } from "@supabase/supabase-js";
 import { handleClearRawDataCommand } from "./commands/clearrawdata.js";
 import { handleDumpRawDataCommand } from "./commands/dumprawdata.js";
 import { handleHelpCommand } from "./commands/help.js";
+import { handleMonthlyUpdateCommand } from "./commands/monthlyupdate.js";
 import { handleSaleCommand } from "./commands/sale.js";
 import { handleSetLeaderboardCommand } from "./commands/setleaderboard.js";
 import { handleSetSalesCommand } from "./commands/setsales.js";
 import { handleSetUpdatesCommand } from "./commands/setupdates.js";
 import { handleWeeklyUpdateCommand } from "./commands/weeklyupdate.js";
-import { handleMonthlyUpdateCommand } from "./commands/monthlyupdate.js";
 
 const helpText =
   "*Supported commands:*\n*/sale* product, company, annual premium\n*/setleaderboard* - Sets the leaderboard channel\n*/setsales* - Sets the sales channel\n*/setupdates* - Sets the weekly/monthly updates channel\n*/help* - Display a list of supported commands";
@@ -23,6 +23,17 @@ const commandHandlers = {
   "/monthlyupdate": handleMonthlyUpdateCommand,
   "/dumprawdata": handleDumpRawDataCommand,
   "/clearrawdata": handleClearRawDataCommand
+};
+
+const businessTimeZone = "America/Los_Angeles";
+const weekdayIndexByName = {
+  Sun: 0,
+  Mon: 1,
+  Tue: 2,
+  Wed: 3,
+  Thu: 4,
+  Fri: 5,
+  Sat: 6
 };
 
 export function GET() {
@@ -245,6 +256,103 @@ export function normalizeLeaderboardMessageTsList(configRow) {
   return [];
 }
 
+function getBusinessDateParts(date) {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: businessTimeZone,
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+    weekday: "short"
+  }).formatToParts(date);
+
+  const lookup = Object.fromEntries(parts.filter((part) => part.type !== "literal").map((part) => [part.type, part.value]));
+
+  return {
+    year: Number(lookup.year),
+    month: Number(lookup.month),
+    day: Number(lookup.day),
+    weekday: lookup.weekday
+  };
+}
+
+function subtractDays(parts, days) {
+  const utcDate = new Date(Date.UTC(parts.year, parts.month - 1, parts.day));
+  utcDate.setUTCDate(utcDate.getUTCDate() - days);
+  return {
+    year: utcDate.getUTCFullYear(),
+    month: utcDate.getUTCMonth() + 1,
+    day: utcDate.getUTCDate()
+  };
+}
+
+function dateKey(parts) {
+  return `${String(parts.year).padStart(4, "0")}-${String(parts.month).padStart(2, "0")}-${String(parts.day).padStart(2, "0")}`;
+}
+
+function formatReportDate(parts) {
+  const utcDate = new Date(Date.UTC(parts.year, parts.month - 1, parts.day));
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: "UTC",
+    month: "short",
+    day: "numeric",
+    year: "numeric"
+  }).format(utcDate);
+}
+
+function buildReportParts(titlePrefix, rows, startParts, endParts) {
+  const title = `*${titlePrefix}* ${formatReportDate(startParts)} - ${formatReportDate(endParts)}`;
+
+  if (rows.length === 0) {
+    return [`${title}\nPart 1 of 1\nNo sales recorded yet.`];
+  }
+
+  const aggregates = new Map();
+
+  for (const row of rows) {
+    const existing = aggregates.get(row.user_id) ?? {
+      user_id: row.user_id,
+      sale_count: 0,
+      total_annual_premium: 0
+    };
+
+    existing.sale_count += 1;
+    existing.total_annual_premium += Number(row.annual_premium ?? 0);
+    aggregates.set(row.user_id, existing);
+  }
+
+  const rankedRows = [...aggregates.values()].sort((left, right) => {
+    if (right.total_annual_premium !== left.total_annual_premium) {
+      return right.total_annual_premium - left.total_annual_premium;
+    }
+
+    return right.sale_count - left.sale_count;
+  });
+
+  const partSize = 20;
+  const rowGroups = [];
+
+  for (let index = 0; index < rankedRows.length; index += partSize) {
+    rowGroups.push(rankedRows.slice(index, index + partSize));
+  }
+
+  return rowGroups.map((part, partIndex) => {
+    const lines = partIndex === 0
+      ? [title, `Part ${partIndex + 1} of ${rowGroups.length}`]
+      : [`Part ${partIndex + 1} of ${rowGroups.length}`];
+
+    for (const [rowIndex, row] of part.entries()) {
+      const rank = partIndex * partSize + rowIndex + 1;
+      const rankLabel =
+        rank === 1 ? "\u{1F947}" : rank === 2 ? "\u{1F948}" : rank === 3 ? "\u{1F949}" : `${rank}.`;
+      lines.push(
+        `${rankLabel} <@${row.user_id}> - ${row.sale_count} sales - ${formatLeaderboardCurrency(row.total_annual_premium)}`
+      );
+    }
+
+    return lines.join("\n");
+  });
+}
+
 export async function buildAllTimeLeaderboardParts(supabase, workspaceId) {
   const { data, error } = await supabase
     .from("leaderboard_all_time")
@@ -262,7 +370,7 @@ export async function buildAllTimeLeaderboardParts(supabase, workspaceId) {
   if (!data || data.length === 0) {
     return {
       error: null,
-      parts: ["Part 1 of 1\nNo sales recorded yet."]
+      parts: ["*All time leaderboard*\nPart 1 of 1\nNo sales recorded yet."]
     };
   }
 
@@ -293,6 +401,67 @@ export async function buildAllTimeLeaderboardParts(supabase, workspaceId) {
   return {
     error: null,
     parts
+  };
+}
+
+export async function buildWeeklySalesReportParts(supabase, workspaceId) {
+  const { data, error } = await supabase
+    .from("sales_data")
+    .select("user_id, annual_premium, timestamp")
+    .eq("workspace_id", workspaceId);
+
+  if (error) {
+    return {
+      error: error.message
+    };
+  }
+
+  const currentParts = getBusinessDateParts(new Date());
+  const weekdayIndex = weekdayIndexByName[currentParts.weekday] ?? 0;
+  const startParts = subtractDays(currentParts, weekdayIndex);
+  const startKey = dateKey(startParts);
+  const endKey = dateKey(currentParts);
+  const filteredRows = (data ?? []).filter((row) => {
+    const rowParts = getBusinessDateParts(new Date(row.timestamp));
+    const rowKey = dateKey(rowParts);
+    return rowKey >= startKey && rowKey <= endKey;
+  });
+
+  return {
+    error: null,
+    parts: buildReportParts("Weekly Sales Report", filteredRows, startParts, currentParts)
+  };
+}
+
+export async function buildMonthlySalesReportParts(supabase, workspaceId) {
+  const { data, error } = await supabase
+    .from("sales_data")
+    .select("user_id, annual_premium, timestamp")
+    .eq("workspace_id", workspaceId);
+
+  if (error) {
+    return {
+      error: error.message
+    };
+  }
+
+  const currentParts = getBusinessDateParts(new Date());
+  const startParts = {
+    year: currentParts.year,
+    month: currentParts.month,
+    day: 1
+  };
+  const startKey = dateKey(startParts);
+  const endKey = dateKey(currentParts);
+  const filteredRows = (data ?? []).filter((row) => {
+    const rowParts = getBusinessDateParts(new Date(row.timestamp));
+    const rowKey = dateKey(rowParts);
+    return rowKey >= startKey && rowKey <= endKey;
+  });
+
+  return {
+    error: null,
+    parts: buildReportParts("Monthly Sales Report", filteredRows, startParts, currentParts)
   };
 }
 
@@ -378,6 +547,3 @@ export async function POST(request) {
 
   return handler(payload);
 }
-
-
-
