@@ -1,8 +1,23 @@
 import crypto from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
+import { handleClearRawDataCommand } from "./commands/clearrawdata.js";
+import { handleDumpRawDataCommand } from "./commands/dumprawdata.js";
+import { handleHelpCommand } from "./commands/help.js";
+import { handleSaleCommand } from "./commands/sale.js";
+import { handleSetLeaderboardCommand } from "./commands/setleaderboard.js";
+import { handleSetSalesCommand } from "./commands/setsales.js";
 
 const helpText =
   "*Supported commands:*\n*/sale* product, company, annual premium\n*/setleaderboard* - Sets the leaderboard channel\n*/setsales* - Sets the sales channel\n*/help* - Display a list of supported commands";
+
+const commandHandlers = {
+  "/help": handleHelpCommand,
+  "/sale": handleSaleCommand,
+  "/setleaderboard": handleSetLeaderboardCommand,
+  "/setsales": handleSetSalesCommand,
+  "/dumprawdata": handleDumpRawDataCommand,
+  "/clearrawdata": handleClearRawDataCommand
+};
 
 export function GET() {
   return new Response("Method Not Allowed", {
@@ -13,7 +28,24 @@ export function GET() {
   });
 }
 
-function createSupabaseAdminClient() {
+export function inChannelResponse(text) {
+  return Response.json({
+    response_type: "in_channel",
+    text
+  });
+}
+
+function errorResponse(status, text) {
+  return new Response(text, {
+    status
+  });
+}
+
+export function getHelpText() {
+  return helpText;
+}
+
+export function createSupabaseAdminClient() {
   const supabaseUrl = process.env.SUPABASE_URL;
   const supabaseSecretKey = process.env.SUPABASE_SECRET_KEY;
 
@@ -29,12 +61,27 @@ function createSupabaseAdminClient() {
   });
 }
 
-function formatSlackCodeBlock(label, data) {
+export async function upsertWorkspaceChannelConfig(supabase, workspaceId, columnName, channelId) {
+  const payload = {
+    workspace_id: workspaceId,
+    [columnName]: channelId
+  };
+
+  return supabase
+    .from("config")
+    .upsert(payload, {
+      onConflict: "workspace_id"
+    })
+    .select()
+    .single();
+}
+
+export function formatSlackCodeBlock(label, data) {
   const json = JSON.stringify(data, null, 2);
   return `*${label}*\n\`\`\`${json}\`\`\``;
 }
 
-function formatCurrency(amount) {
+export function formatCurrency(amount) {
   return new Intl.NumberFormat("en-US", {
     style: "currency",
     currency: "USD",
@@ -43,7 +90,7 @@ function formatCurrency(amount) {
   }).format(amount);
 }
 
-function parseSaleCommandText(text) {
+export function parseSaleCommandText(text) {
   const parts = (text ?? "")
     .split(",")
     .map((part) => part.trim())
@@ -72,22 +119,7 @@ function parseSaleCommandText(text) {
   };
 }
 
-async function upsertWorkspaceChannelConfig(supabase, workspaceId, columnName, channelId) {
-  const payload = {
-    workspace_id: workspaceId,
-    [columnName]: channelId
-  };
-
-  return supabase
-    .from("config")
-    .upsert(payload, {
-      onConflict: "workspace_id"
-    })
-    .select()
-    .single();
-}
-
-async function postSlackMessage(channel, text) {
+export async function postSlackMessage(channel, text) {
   const botToken = process.env.SLACK_BOT_TOKEN;
 
   if (!botToken) {
@@ -121,29 +153,29 @@ async function postSlackMessage(channel, text) {
   };
 }
 
-export async function POST(request) {
+async function verifySlackRequest(request) {
   const signingSecret = process.env.SLACK_SIGNING_SECRET;
   const timestamp = request.headers.get("x-slack-request-timestamp");
   const slackSignature = request.headers.get("x-slack-signature");
   const rawBody = await request.text();
 
   if (!signingSecret) {
-    return new Response("Server misconfiguration", {
-      status: 500
-    });
+    return {
+      errorResponse: errorResponse(500, "Server misconfiguration")
+    };
   }
 
   if (!timestamp || !slackSignature) {
-    return new Response("Unauthorized", {
-      status: 401
-    });
+    return {
+      errorResponse: errorResponse(401, "Unauthorized")
+    };
   }
 
   const ageInSeconds = Math.floor(Date.now() / 1000) - Number(timestamp);
   if (!Number.isFinite(ageInSeconds) || Math.abs(ageInSeconds) > 60 * 5) {
-    return new Response("Unauthorized", {
-      status: 401
-    });
+    return {
+      errorResponse: errorResponse(401, "Unauthorized")
+    };
   }
 
   const baseString = `v0:${timestamp}:${rawBody}`;
@@ -159,271 +191,47 @@ export async function POST(request) {
     crypto.timingSafeEqual(providedSignature, computedSignature);
 
   if (!signaturesMatch) {
-    return new Response("Unauthorized", {
-      status: 401
-    });
+    return {
+      errorResponse: errorResponse(401, "Unauthorized")
+    };
   }
 
+  return {
+    errorResponse: null,
+    rawBody
+  };
+}
+
+function parseSlashCommandPayload(rawBody) {
   const formData = new URLSearchParams(rawBody);
-  const command = formData.get("command");
-  const workspaceId = formData.get("team_id");
-  const channelId = formData.get("channel_id");
-  const userId = formData.get("user_id");
-  const text = formData.get("text");
 
-  if (command === "/help") {
-    return Response.json({
-      response_type: "in_channel",
-      text: helpText
-    });
+  return {
+    command: formData.get("command"),
+    workspaceId: formData.get("team_id"),
+    channelId: formData.get("channel_id"),
+    userId: formData.get("user_id"),
+    text: formData.get("text")
+  };
+}
+
+export async function POST(request) {
+  const verification = await verifySlackRequest(request);
+
+  if (verification.errorResponse) {
+    return verification.errorResponse;
   }
 
-  if (command === "/sale") {
-    const supabase = createSupabaseAdminClient();
+  const payload = parseSlashCommandPayload(verification.rawBody);
 
-    if (!supabase) {
-      return Response.json({
-        response_type: "in_channel",
-        text: "Supabase is not configured. Add SUPABASE_URL and SUPABASE_SECRET_KEY in Vercel."
-      });
-    }
-
-    if (!workspaceId || !userId) {
-      return Response.json({
-        response_type: "in_channel",
-        text: "Slack request did not include workspace or user information."
-      });
-    }
-
-    const parsedSale = parseSaleCommandText(text);
-
-    if (parsedSale.error) {
-      return Response.json({
-        response_type: "in_channel",
-        text: parsedSale.error
-      });
-    }
-
-    const { data: configRow, error: configError } = await supabase
-      .from("config")
-      .select("leaderboard_channel_id, sales_channel_id")
-      .eq("workspace_id", workspaceId)
-      .maybeSingle();
-
-    if (configError) {
-      return Response.json({
-        response_type: "in_channel",
-        text: `Failed to load workspace config.\n${configError.message}`
-      });
-    }
-
-    const { data: saleRow, error: saleInsertError } = await supabase
-      .from("sales_data")
-      .insert({
-        workspace_id: workspaceId,
-        user_id: userId,
-        product: parsedSale.product,
-        company: parsedSale.company,
-        annual_premium: parsedSale.annualPremium
-      })
-      .select("id")
-      .single();
-
-    if (saleInsertError) {
-      return Response.json({
-        response_type: "in_channel",
-        text: `Failed to record sale.\n${saleInsertError.message}`
-      });
-    }
-
-    const responseLines = [];
-    const salesChannelId = configRow?.sales_channel_id;
-    const leaderboardChannelId = configRow?.leaderboard_channel_id;
-
-    if (!salesChannelId) {
-      responseLines.push("Sales channel not set");
-    } else {
-      const announcement = `SALE! | <@${userId}> | ${parsedSale.product} | ${parsedSale.company} | ${formatCurrency(parsedSale.annualPremium)}\n${saleRow.id}`;
-      const { error: slackPostError } = await postSlackMessage(salesChannelId, announcement);
-
-      if (slackPostError) {
-        responseLines.push(`Failed to post sale announcement.\n${slackPostError}`);
-      }
-    }
-
-    if (!leaderboardChannelId) {
-      responseLines.push("Leaderboard channel not set");
-    }
-
-    if (responseLines.length === 0) {
-      responseLines.push(`Sale recorded with id ${saleRow.id}.`);
-    }
-
-    return Response.json({
-      response_type: "in_channel",
-      text: responseLines.join("\n")
-    });
+  if (!payload.command) {
+    return errorResponse(404, "Unknown command");
   }
 
-  if (command === "/setleaderboard") {
-    const supabase = createSupabaseAdminClient();
+  const handler = commandHandlers[payload.command];
 
-    if (!supabase) {
-      return Response.json({
-        response_type: "in_channel",
-        text: "Supabase is not configured. Add SUPABASE_URL and SUPABASE_SECRET_KEY in Vercel."
-      });
-    }
-
-    if (!workspaceId || !channelId) {
-      return Response.json({
-        response_type: "in_channel",
-        text: "Slack request did not include workspace or channel information."
-      });
-    }
-
-    const { error } = await upsertWorkspaceChannelConfig(
-      supabase,
-      workspaceId,
-      "leaderboard_channel_id",
-      channelId
-    );
-
-    if (error) {
-      return Response.json({
-        response_type: "in_channel",
-        text: `Failed to set leaderboard channel.\n${error.message}`
-      });
-    }
-
-    return Response.json({
-      response_type: "in_channel",
-      text: `Leaderboard channel set to <#${channelId}> for workspace ${workspaceId}.`
-    });
+  if (!handler) {
+    return errorResponse(404, "Unknown command");
   }
 
-  if (command === "/setsales") {
-    const supabase = createSupabaseAdminClient();
-
-    if (!supabase) {
-      return Response.json({
-        response_type: "in_channel",
-        text: "Supabase is not configured. Add SUPABASE_URL and SUPABASE_SECRET_KEY in Vercel."
-      });
-    }
-
-    if (!workspaceId || !channelId) {
-      return Response.json({
-        response_type: "in_channel",
-        text: "Slack request did not include workspace or channel information."
-      });
-    }
-
-    const { error } = await upsertWorkspaceChannelConfig(
-      supabase,
-      workspaceId,
-      "sales_channel_id",
-      channelId
-    );
-
-    if (error) {
-      return Response.json({
-        response_type: "in_channel",
-        text: `Failed to set sales channel.\n${error.message}`
-      });
-    }
-
-    return Response.json({
-      response_type: "in_channel",
-      text: `Sales channel set to <#${channelId}> for workspace ${workspaceId}.`
-    });
-  }
-
-  if (command === "/dumprawdata") {
-    const supabase = createSupabaseAdminClient();
-
-    if (!supabase) {
-      return Response.json({
-        response_type: "in_channel",
-        text: "Supabase is not configured. Add SUPABASE_URL and SUPABASE_SECRET_KEY in Vercel."
-      });
-    }
-
-    const [{ data: configData, error: configError }, { data: salesData, error: salesError }] =
-      await Promise.all([
-        supabase.from("config").select("*"),
-        supabase.from("sales_data").select("*")
-      ]);
-
-    if (configError || salesError) {
-      const errorText = [
-        configError ? `config: ${configError.message}` : null,
-        salesError ? `sales_data: ${salesError.message}` : null
-      ]
-        .filter(Boolean)
-        .join("\n");
-
-      return Response.json({
-        response_type: "in_channel",
-        text: `Failed to dump raw data.\n${errorText}`
-      });
-    }
-
-    return Response.json({
-      response_type: "in_channel",
-      text: [
-        "*Raw data dump:*",
-        formatSlackCodeBlock("config", configData),
-        formatSlackCodeBlock("sales_data", salesData)
-      ].join("\n\n")
-    });
-  }
-
-  if (command === "/clearrawdata") {
-    const supabase = createSupabaseAdminClient();
-
-    if (!supabase) {
-      return Response.json({
-        response_type: "in_channel",
-        text: "Supabase is not configured. Add SUPABASE_URL and SUPABASE_SECRET_KEY in Vercel."
-      });
-    }
-
-    const [
-      { error: salesDeleteError, count: salesDeletedCount },
-      { error: configDeleteError, count: configDeletedCount }
-    ] = await Promise.all([
-      supabase.from("sales_data").delete({ count: "exact" }).not("id", "is", null),
-      supabase.from("config").delete({ count: "exact" }).not("workspace_id", "is", null)
-    ]);
-
-    if (salesDeleteError || configDeleteError) {
-      const errorText = [
-        salesDeleteError ? `sales_data: ${salesDeleteError.message}` : null,
-        configDeleteError ? `config: ${configDeleteError.message}` : null
-      ]
-        .filter(Boolean)
-        .join("\n");
-
-      return Response.json({
-        response_type: "in_channel",
-        text: `Failed to clear raw data.\n${errorText}`
-      });
-    }
-
-    return Response.json({
-      response_type: "in_channel",
-      text: `Raw data cleared.\nconfig rows deleted: ${configDeletedCount ?? 0}\nsales_data rows deleted: ${salesDeletedCount ?? 0}`
-    });
-  }
-
-  if (!command) {
-    return new Response("Unknown command", {
-      status: 404
-    });
-  }
-
-  return new Response("Unknown command", {
-    status: 404
-  });
+  return handler(payload);
 }
