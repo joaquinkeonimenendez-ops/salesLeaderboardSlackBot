@@ -7,10 +7,6 @@
     {
       "path": "/api/cron/monthlyupdate",
       "schedule": "0 13 1 * *"
-    },
-    {
-      "path": "/api/cron/weeklyupdate",
-      "schedule": "0 15 * * *"
     }
   ]
 }
