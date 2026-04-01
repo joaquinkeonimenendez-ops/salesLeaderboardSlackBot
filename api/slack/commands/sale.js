@@ -36,41 +36,35 @@ export async function processSaleCommand(payload) {
   }
 
   const { data: saleRow, error: saleInsertError } = await supabase
-    .from("sales_data")
-    .insert({
-      workspace_id: payload.workspaceId,
-      user_id: payload.userId,
-      product: parsedSale.product,
-      company: parsedSale.company,
-      annual_premium: parsedSale.annualPremium
+    .rpc("record_sale", {
+      input_workspace_id: payload.workspaceId,
+      input_user_id: payload.userId,
+      input_product: parsedSale.product,
+      input_company: parsedSale.company,
+      input_annual_premium: parsedSale.annualPremium
     })
-    .select("id")
     .single();
 
   if (saleInsertError) {
     return `Failed to record sale.\n${saleInsertError.message}`;
   }
 
-  const responseLines = [`Sale recorded with id ${saleRow.id}.`];
+  const saleId = saleRow?.sale_id;
+
+  if (!saleId) {
+    return "Failed to record sale.\nDatabase function did not return a sale id.";
+  }
+
+  const responseLines = [`Sale recorded with id ${saleId}.`];
   const salesChannelId = configRow?.sales_channel_id;
   const leaderboardChannelId = configRow?.leaderboard_channel_id;
   const leaderboardMessageTsList = normalizeLeaderboardMessageTsList(configRow);
   const updatesChannelId = configRow?.updates_channel_id;
 
-  const { error: leaderboardUpdateError } = await supabase.rpc("increment_leaderboard_totals", {
-    input_workspace_id: payload.workspaceId,
-    input_user_id: payload.userId,
-    input_annual_premium: parsedSale.annualPremium
-  });
-
-  if (leaderboardUpdateError) {
-    responseLines.push(`Failed to update leaderboard totals.\n${leaderboardUpdateError.message}`);
-  }
-
   if (!salesChannelId) {
     responseLines.push("Sales channel not set");
   } else {
-    const announcement = `SALE! | <@${payload.userId}> | ${parsedSale.product} | ${parsedSale.company} | ${formatCurrency(parsedSale.annualPremium)}\nID: ${saleRow.id}`;
+    const announcement = `SALE! | <@${payload.userId}> | ${parsedSale.product} | ${parsedSale.company} | ${formatCurrency(parsedSale.annualPremium)}\nID: ${saleId}`;
     const { error: slackPostError } = await postSlackMessage(salesChannelId, announcement);
 
     if (slackPostError) {
