@@ -565,21 +565,23 @@ test("runMonthlyUpdateForWorkspace reports a missing updates channel cleanly", a
   });
 });
 
-test("weekly and monthly admin slash commands reject unauthorized users", async () => {
-  process.env.ADMIN_USER_IDS = "UADMIN";
+test("weekly and monthly slash commands no longer depend on ADMIN_USER_IDS", async () => {
+  delete process.env.ADMIN_USER_IDS;
+  delete process.env.SUPABASE_URL;
+  delete process.env.SUPABASE_SECRET_KEY;
 
   const weeklyResponse = await handleWeeklyUpdateCommand({
-    userId: "UNAUTHORIZED",
+    userId: "ANYUSER",
     workspaceId: "T123"
   });
   const monthlyResponse = await handleMonthlyUpdateCommand({
-    userId: "UNAUTHORIZED",
+    userId: "ANYUSER",
     workspaceId: "T123"
   });
 
   const weeklyPayload = await weeklyResponse.json();
   const monthlyPayload = await monthlyResponse.json();
 
-  assert.equal(weeklyPayload.text, "Unauthorized slack user - see environment variables");
-  assert.equal(monthlyPayload.text, "Unauthorized slack user - see environment variables");
+  assert.equal(weeklyPayload.text, "Supabase is not configured. Add SUPABASE_URL and SUPABASE_SECRET_KEY in Vercel.");
+  assert.equal(monthlyPayload.text, "Supabase is not configured. Add SUPABASE_URL and SUPABASE_SECRET_KEY in Vercel.");
 });
