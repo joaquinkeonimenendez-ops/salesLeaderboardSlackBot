@@ -1,8 +1,7 @@
 import crypto from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { waitUntil } from "@vercel/functions";
-import { handleClearRawDataCommand } from "./commands/clearrawdata.js";
-import { handleDumpRawDataCommand } from "./commands/dumprawdata.js";
+import { handleClearSalesDataCommand } from "./commands/clearsalesdata.js";
 import { handleHelpCommand } from "./commands/help.js";
 import { handleMonthlyUpdateCommand } from "./commands/monthlyupdate.js";
 import { handleSaleCommand, processSaleCommand } from "./commands/sale.js";
@@ -12,7 +11,7 @@ import { handleSetUpdatesCommand } from "./commands/setupdates.js";
 import { handleWeeklyUpdateCommand } from "./commands/weeklyupdate.js";
 
 const helpText =
-  "*Supported commands:*\n*/sale* product, company, annual premium\n*/setleaderboard* - Sets the leaderboard channel\n*/setsales* - Sets the sales channel\n*/setupdates* - Sets the weekly/monthly updates channel\n*/help* - Display a list of supported commands";
+  "*Supported commands:*\n*/sale* product, company, annual premium\n*/setleaderboard* - Sets the leaderboard channel\n*/setsales* - Sets the sales channel\n*/setupdates* - Sets the weekly/monthly updates channel\n*/clearsalesdata* - Clears sales and leaderboard data for this workspace (admin only)\n*/help* - Display a list of supported commands";
 
 const commandHandlers = {
   "/help": handleHelpCommand,
@@ -22,8 +21,7 @@ const commandHandlers = {
   "/setupdates": handleSetUpdatesCommand,
   "/weeklyupdate": handleWeeklyUpdateCommand,
   "/monthlyupdate": handleMonthlyUpdateCommand,
-  "/dumprawdata": handleDumpRawDataCommand,
-  "/clearrawdata": handleClearRawDataCommand
+  "/clearsalesdata": handleClearSalesDataCommand
 };
 
 const businessTimeZone = "America/Los_Angeles";
