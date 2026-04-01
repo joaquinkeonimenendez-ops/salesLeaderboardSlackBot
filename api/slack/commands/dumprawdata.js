@@ -1,6 +1,10 @@
-import { formatSlackCodeBlock, ephemeralResponse, createSupabaseAdminClient } from "../commands.js";
+import { formatSlackCodeBlock, ephemeralResponse, createSupabaseAdminClient, isAdminUser } from "../commands.js";
 
-export async function handleDumpRawDataCommand() {
+export async function handleDumpRawDataCommand(payload) {
+  if (!isAdminUser(payload?.userId)) {
+    return ephemeralResponse("Unauthorized");
+  }
+
   const supabase = createSupabaseAdminClient();
 
   if (!supabase) {

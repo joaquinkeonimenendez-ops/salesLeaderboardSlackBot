@@ -69,6 +69,19 @@ export function getHelpText() {
   return helpText;
 }
 
+export function getAdminUserIds() {
+  return new Set(
+    (process.env.ADMIN_USER_IDS ?? "")
+      .split(",")
+      .map((userId) => userId.trim())
+      .filter(Boolean)
+  );
+}
+
+export function isAdminUser(userId) {
+  return Boolean(userId) && getAdminUserIds().has(userId);
+}
+
 export function createSupabaseAdminClient() {
   const supabaseUrl = process.env.SUPABASE_URL;
   const supabaseSecretKey = process.env.SUPABASE_SECRET_KEY;
@@ -168,16 +181,32 @@ async function callSlackApi(method, body) {
     };
   }
 
-  const response = await fetch(`https://slack.com/api/${method}`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${botToken}`,
-      "Content-Type": "application/json; charset=utf-8"
-    },
-    body: JSON.stringify(body)
-  });
+  let response;
 
-  const result = await response.json();
+  try {
+    response = await fetch(`https://slack.com/api/${method}`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${botToken}`,
+        "Content-Type": "application/json; charset=utf-8"
+      },
+      body: JSON.stringify(body)
+    });
+  } catch (error) {
+    return {
+      error: `Slack API request failed before a response was received: ${error.message}`
+    };
+  }
+
+  let result;
+
+  try {
+    result = await response.json();
+  } catch (error) {
+    return {
+      error: `Slack API returned a non-JSON response with status ${response.status}: ${error.message}`
+    };
+  }
 
   if (!response.ok || !result.ok) {
     return {
@@ -282,6 +311,31 @@ function getBusinessDateParts(date) {
   };
 }
 
+function getBusinessDateTimeParts(date) {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: businessTimeZone,
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+    hour: "numeric",
+    minute: "numeric",
+    second: "numeric",
+    hourCycle: "h23"
+  }).formatToParts(date);
+
+  const lookup = Object.fromEntries(parts.filter((part) => part.type !== "literal").map((part) => [part.type, part.value]));
+  const normalizedHour = lookup.hour === "24" ? 0 : Number(lookup.hour);
+
+  return {
+    year: Number(lookup.year),
+    month: Number(lookup.month),
+    day: Number(lookup.day),
+    hour: normalizedHour,
+    minute: Number(lookup.minute),
+    second: Number(lookup.second)
+  };
+}
+
 function shiftDays(parts, days) {
   const utcDate = new Date(Date.UTC(parts.year, parts.month - 1, parts.day));
   utcDate.setUTCDate(utcDate.getUTCDate() + days);
@@ -294,6 +348,32 @@ function shiftDays(parts, days) {
 
 function dateKey(parts) {
   return `${String(parts.year).padStart(4, "0")}-${String(parts.month).padStart(2, "0")}-${String(parts.day).padStart(2, "0")}`;
+}
+
+function getUtcDateForBusinessMidnight(parts) {
+  let utcDate = new Date(Date.UTC(parts.year, parts.month - 1, parts.day, 0, 0, 0));
+  const desiredValue = Date.UTC(parts.year, parts.month - 1, parts.day, 0, 0, 0);
+
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const actualParts = getBusinessDateTimeParts(utcDate);
+    const actualValue = Date.UTC(
+      actualParts.year,
+      actualParts.month - 1,
+      actualParts.day,
+      actualParts.hour,
+      actualParts.minute,
+      actualParts.second
+    );
+    const diff = desiredValue - actualValue;
+
+    if (diff === 0) {
+      return utcDate;
+    }
+
+    utcDate = new Date(utcDate.getTime() + diff);
+  }
+
+  return utcDate;
 }
 
 function formatReportDate(parts) {
@@ -412,40 +492,19 @@ export async function buildAllTimeLeaderboardParts(supabase, workspaceId) {
 }
 
 export async function buildWeeklySalesReportParts(supabase, workspaceId) {
-  const { data, error } = await supabase
-    .from("sales_data")
-    .select("user_id, annual_premium, timestamp")
-    .eq("workspace_id", workspaceId);
-
-  if (error) {
-    return {
-      error: error.message
-    };
-  }
-
   const currentParts = getBusinessDateParts(new Date());
   const weekdayIndex = weekdayIndexByName[currentParts.weekday] ?? 0;
   const endParts = shiftDays(currentParts, -weekdayIndex - 1);
   const startParts = shiftDays(endParts, -6);
-  const startKey = dateKey(startParts);
-  const endKey = dateKey(endParts);
-  const filteredRows = (data ?? []).filter((row) => {
-    const rowParts = getBusinessDateParts(new Date(row.timestamp));
-    const rowKey = dateKey(rowParts);
-    return rowKey >= startKey && rowKey <= endKey;
-  });
-
-  return {
-    error: null,
-    parts: buildReportParts("Weekly Sales Report", filteredRows, startParts, endParts)
-  };
-}
-
-export async function buildMonthlySalesReportParts(supabase, workspaceId) {
+  const endExclusiveParts = shiftDays(endParts, 1);
+  const startUtc = getUtcDateForBusinessMidnight(startParts);
+  const endExclusiveUtc = getUtcDateForBusinessMidnight(endExclusiveParts);
   const { data, error } = await supabase
     .from("sales_data")
     .select("user_id, annual_premium, timestamp")
-    .eq("workspace_id", workspaceId);
+    .eq("workspace_id", workspaceId)
+    .gte("timestamp", startUtc.toISOString())
+    .lt("timestamp", endExclusiveUtc.toISOString());
 
   if (error) {
     return {
@@ -453,13 +512,21 @@ export async function buildMonthlySalesReportParts(supabase, workspaceId) {
     };
   }
 
+  return {
+    error: null,
+    parts: buildReportParts("Weekly Sales Report", data ?? [], startParts, endParts)
+  };
+}
+
+export async function buildMonthlySalesReportParts(supabase, workspaceId) {
   const currentParts = getBusinessDateParts(new Date());
+  const endExclusiveParts = {
+    year: currentParts.year,
+    month: currentParts.month,
+    day: 1
+  };
   const endParts = shiftDays(
-    {
-      year: currentParts.year,
-      month: currentParts.month,
-      day: 1
-    },
+    endExclusiveParts,
     -1
   );
   const startParts = {
@@ -467,17 +534,24 @@ export async function buildMonthlySalesReportParts(supabase, workspaceId) {
     month: endParts.month,
     day: 1
   };
-  const startKey = dateKey(startParts);
-  const endKey = dateKey(endParts);
-  const filteredRows = (data ?? []).filter((row) => {
-    const rowParts = getBusinessDateParts(new Date(row.timestamp));
-    const rowKey = dateKey(rowParts);
-    return rowKey >= startKey && rowKey <= endKey;
-  });
+  const startUtc = getUtcDateForBusinessMidnight(startParts);
+  const endExclusiveUtc = getUtcDateForBusinessMidnight(endExclusiveParts);
+  const { data, error } = await supabase
+    .from("sales_data")
+    .select("user_id, annual_premium, timestamp")
+    .eq("workspace_id", workspaceId)
+    .gte("timestamp", startUtc.toISOString())
+    .lt("timestamp", endExclusiveUtc.toISOString());
+
+  if (error) {
+    return {
+      error: error.message
+    };
+  }
 
   return {
     error: null,
-    parts: buildReportParts("Monthly Sales Report", filteredRows, startParts, endParts)
+    parts: buildReportParts("Monthly Sales Report", data ?? [], startParts, endParts)
   };
 }
 

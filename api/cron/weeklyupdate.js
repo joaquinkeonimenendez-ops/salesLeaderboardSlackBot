@@ -30,7 +30,7 @@ export async function GET(request) {
   const { data: configRows, error } = await supabase
     .from("config")
     .select("workspace_id")
-    .not("updates_channel_id", "is", null);
+    .order("workspace_id", { ascending: true });
 
   if (error) {
     console.log("[cron][weekly] failed to load config rows", error.message);
@@ -49,5 +49,25 @@ export async function GET(request) {
   }
 
   console.log("[cron][weekly] finished", JSON.stringify(results));
-  return Response.json({ success: true, results });
+
+  if (results.length === 0) {
+    return Response.json(
+      {
+        success: false,
+        error: "No workspaces configured.",
+        results
+      },
+      { status: 500 }
+    );
+  }
+
+  const hasFailures = results.some((result) => !result.ok);
+
+  return Response.json(
+    {
+      success: !hasFailures,
+      results
+    },
+    { status: hasFailures ? 500 : 200 }
+  );
 }

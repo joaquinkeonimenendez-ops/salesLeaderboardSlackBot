@@ -1,6 +1,10 @@
-import { ephemeralResponse, createSupabaseAdminClient } from "../commands.js";
+import { ephemeralResponse, createSupabaseAdminClient, isAdminUser } from "../commands.js";
 
-export async function handleClearRawDataCommand() {
+export async function handleClearRawDataCommand(payload) {
+  if (!isAdminUser(payload?.userId)) {
+    return ephemeralResponse("Unauthorized");
+  }
+
   const supabase = createSupabaseAdminClient();
 
   if (!supabase) {
