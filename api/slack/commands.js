@@ -18,7 +18,7 @@ export async function POST(request) {
   }
 
   return Response.json({
-    response_type: "ephemeral",
+    response_type: "in_channel",
     text: "Hello World!"
   });
 }
