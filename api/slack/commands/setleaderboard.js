@@ -1,8 +1,8 @@
 import {
-  buildAllTimeLeaderboardParts,
   createSupabaseAdminClient,
   ephemeralResponse,
-  postSlackMessage,
+  rebuildLeaderboardProjection,
+  normalizeLeaderboardMessageTsList,
   upsertWorkspaceConfig
 } from "../commands.js";
 
@@ -17,35 +17,43 @@ export async function handleSetLeaderboardCommand(payload) {
     return ephemeralResponse("Slack request did not include workspace or channel information.");
   }
 
-  const leaderboard = await buildAllTimeLeaderboardParts(supabase, payload.workspaceId);
+  const { data: existingConfigRow, error: configLoadError } = await supabase
+    .from("config")
+    .select("leaderboard_channel_id, leaderboard_message_ts_list")
+    .eq("workspace_id", payload.workspaceId)
+    .maybeSingle();
 
-  if (leaderboard.error) {
-    return ephemeralResponse(`Failed to build leaderboard message.\n${leaderboard.error}`);
-  }
-
-  const messageTsList = [];
-
-  for (const partText of leaderboard.parts) {
-    const postResult = await postSlackMessage(payload.channelId, partText);
-
-    if (postResult.error) {
-      return ephemeralResponse(`Failed to create leaderboard message.\n${postResult.error}`);
-    }
-
-    messageTsList.push(postResult.ts);
+  if (configLoadError) {
+    return ephemeralResponse(`Failed to load leaderboard configuration.\n${configLoadError.message}`);
   }
 
   const { error } = await upsertWorkspaceConfig(supabase, payload.workspaceId, {
     leaderboard_channel_id: payload.channelId,
-    leaderboard_message_ts_list: messageTsList
+    leaderboard_message_ts_list: []
   });
 
   if (error) {
     return ephemeralResponse(`Failed to save leaderboard configuration.\n${error.message}`);
   }
 
-  return ephemeralResponse(
-    `Leaderboard channel set to <#${payload.channelId}> for workspace ${payload.workspaceId}.`
+  const rebuildResult = await rebuildLeaderboardProjection(
+    supabase,
+    payload.workspaceId,
+    payload.channelId,
+    existingConfigRow?.leaderboard_channel_id ?? null,
+    normalizeLeaderboardMessageTsList(existingConfigRow)
   );
+
+  if (rebuildResult.error) {
+    return ephemeralResponse(rebuildResult.error);
+  }
+
+  const responseLines = [`Leaderboard channel set to <#${payload.channelId}> for workspace ${payload.workspaceId}.`];
+
+  for (const warning of rebuildResult.warnings ?? []) {
+    responseLines.push(warning);
+  }
+
+  return ephemeralResponse(responseLines.join("\n"));
 }
 

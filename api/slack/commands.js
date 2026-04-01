@@ -497,6 +497,257 @@ export async function buildAllTimeLeaderboardParts(supabase, workspaceId) {
   };
 }
 
+async function postLeaderboardParts(channelId, parts) {
+  const messageTsList = [];
+
+  for (const partText of parts) {
+    const { error, ts } = await postSlackMessage(channelId, partText);
+
+    if (error) {
+      return {
+        error,
+        messageTsList
+      };
+    }
+
+    messageTsList.push(ts);
+  }
+
+  return {
+    error: null,
+    messageTsList
+  };
+}
+
+async function deleteSlackMessages(channelId, messageTsList) {
+  const errors = [];
+
+  for (const ts of messageTsList) {
+    const { error } = await deleteSlackMessage(channelId, ts);
+
+    if (error) {
+      errors.push(error);
+    }
+  }
+
+  return errors;
+}
+
+function formatSlackCleanupErrors(prefix, errors) {
+  if (errors.length === 0) {
+    return null;
+  }
+
+  return `${prefix}\n${errors.join("\n")}`;
+}
+
+export async function rebuildLeaderboardProjection(
+  supabase,
+  workspaceId,
+  leaderboardChannelId,
+  previousChannelId = null,
+  previousMessageTsList = []
+) {
+  const leaderboard = await buildAllTimeLeaderboardParts(supabase, workspaceId);
+
+  if (leaderboard.error) {
+    return {
+      error: `Failed to build leaderboard message.\n${leaderboard.error}`,
+      warnings: []
+    };
+  }
+
+  const postResult = await postLeaderboardParts(leaderboardChannelId, leaderboard.parts);
+
+  if (postResult.error) {
+    const cleanupErrors = await deleteSlackMessages(leaderboardChannelId, postResult.messageTsList);
+    const cleanupText = formatSlackCleanupErrors(
+      "Failed to clean up newly created leaderboard message(s).",
+      cleanupErrors
+    );
+
+    return {
+      error: [
+        `Failed to create leaderboard message.\n${postResult.error}`,
+        cleanupText
+      ]
+        .filter(Boolean)
+        .join("\n"),
+      warnings: []
+    };
+  }
+
+  const { error: configUpdateError } = await upsertWorkspaceConfig(supabase, workspaceId, {
+    leaderboard_channel_id: leaderboardChannelId,
+    leaderboard_message_ts_list: postResult.messageTsList
+  });
+
+  if (configUpdateError) {
+    const cleanupErrors = await deleteSlackMessages(leaderboardChannelId, postResult.messageTsList);
+    const cleanupText = formatSlackCleanupErrors(
+      "Failed to clean up newly created leaderboard message(s).",
+      cleanupErrors
+    );
+
+    return {
+      error: [
+        `Failed to save leaderboard message list.\n${configUpdateError.message}`,
+        cleanupText
+      ]
+        .filter(Boolean)
+        .join("\n"),
+      warnings: []
+    };
+  }
+
+  const cleanupWarnings = [];
+
+  if (previousChannelId && previousMessageTsList.length > 0) {
+    const cleanupErrors = await deleteSlackMessages(previousChannelId, previousMessageTsList);
+    const cleanupText = formatSlackCleanupErrors(
+      "Failed to remove old leaderboard message(s).",
+      cleanupErrors
+    );
+
+    if (cleanupText) {
+      cleanupWarnings.push(cleanupText);
+    }
+  }
+
+  return {
+    error: null,
+    warnings: cleanupWarnings,
+    messageTsList: postResult.messageTsList
+  };
+}
+
+export async function syncLeaderboardProjection(supabase, workspaceId, leaderboardChannelId, existingMessageTsList) {
+  if (existingMessageTsList.length === 0) {
+    return rebuildLeaderboardProjection(supabase, workspaceId, leaderboardChannelId);
+  }
+
+  const leaderboard = await buildAllTimeLeaderboardParts(supabase, workspaceId);
+
+  if (leaderboard.error) {
+    return {
+      error: `Failed to build leaderboard message.\n${leaderboard.error}`,
+      warnings: []
+    };
+  }
+
+  const nextMessageTsList = [...existingMessageTsList];
+  const sharedCount = Math.min(nextMessageTsList.length, leaderboard.parts.length);
+
+  for (let index = 0; index < sharedCount; index += 1) {
+    const { error: leaderboardUpdateError } = await updateSlackMessage(
+      leaderboardChannelId,
+      nextMessageTsList[index],
+      leaderboard.parts[index]
+    );
+
+    if (leaderboardUpdateError) {
+      return rebuildLeaderboardProjection(
+        supabase,
+        workspaceId,
+        leaderboardChannelId,
+        leaderboardChannelId,
+        existingMessageTsList
+      );
+    }
+  }
+
+  if (leaderboard.parts.length > nextMessageTsList.length) {
+    const additionalPostResult = await postLeaderboardParts(
+      leaderboardChannelId,
+      leaderboard.parts.slice(nextMessageTsList.length)
+    );
+
+    if (additionalPostResult.error) {
+      const cleanupErrors = await deleteSlackMessages(leaderboardChannelId, additionalPostResult.messageTsList);
+      const cleanupText = formatSlackCleanupErrors(
+        "Failed to clean up newly created leaderboard message(s).",
+        cleanupErrors
+      );
+
+      return {
+        error: [
+          `Failed to create additional leaderboard message.\n${additionalPostResult.error}`,
+          cleanupText
+        ]
+          .filter(Boolean)
+          .join("\n"),
+        warnings: []
+      };
+    }
+
+    nextMessageTsList.push(...additionalPostResult.messageTsList);
+
+    const { error: configUpdateError } = await upsertWorkspaceConfig(supabase, workspaceId, {
+      leaderboard_channel_id: leaderboardChannelId,
+      leaderboard_message_ts_list: nextMessageTsList
+    });
+
+    if (configUpdateError) {
+      const cleanupErrors = await deleteSlackMessages(leaderboardChannelId, additionalPostResult.messageTsList);
+      const cleanupText = formatSlackCleanupErrors(
+        "Failed to clean up newly created leaderboard message(s).",
+        cleanupErrors
+      );
+
+      return {
+        error: [
+          `Failed to save leaderboard message list.\n${configUpdateError.message}`,
+          cleanupText
+        ]
+          .filter(Boolean)
+          .join("\n"),
+        warnings: []
+      };
+    }
+
+    return {
+      error: null,
+      warnings: [],
+      messageTsList: nextMessageTsList
+    };
+  }
+
+  if (leaderboard.parts.length < nextMessageTsList.length) {
+    const deletedMessageTsList = nextMessageTsList.slice(leaderboard.parts.length);
+    nextMessageTsList.length = leaderboard.parts.length;
+
+    const { error: configUpdateError } = await upsertWorkspaceConfig(supabase, workspaceId, {
+      leaderboard_channel_id: leaderboardChannelId,
+      leaderboard_message_ts_list: nextMessageTsList
+    });
+
+    if (configUpdateError) {
+      return {
+        error: `Failed to save leaderboard message list.\n${configUpdateError.message}`,
+        warnings: []
+      };
+    }
+
+    const cleanupErrors = await deleteSlackMessages(leaderboardChannelId, deletedMessageTsList);
+    const cleanupText = formatSlackCleanupErrors(
+      "Failed to remove extra leaderboard message(s).",
+      cleanupErrors
+    );
+
+    return {
+      error: null,
+      warnings: cleanupText ? [cleanupText] : [],
+      messageTsList: nextMessageTsList
+    };
+  }
+
+  return {
+    error: null,
+    warnings: [],
+    messageTsList: nextMessageTsList
+  };
+}
+
 export async function buildWeeklySalesReportParts(supabase, workspaceId) {
   const currentParts = getBusinessDateParts(new Date());
   const weekdayIndex = weekdayIndexByName[currentParts.weekday] ?? 0;

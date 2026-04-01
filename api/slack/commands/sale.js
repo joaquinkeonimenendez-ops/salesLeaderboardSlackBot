@@ -1,14 +1,12 @@
 import {
   buildAllTimeLeaderboardParts,
   createSupabaseAdminClient,
-  deleteSlackMessage,
   formatCurrency,
   ephemeralResponse,
   normalizeLeaderboardMessageTsList,
   parseSaleCommandText,
   postSlackMessage,
-  updateSlackMessage,
-  upsertWorkspaceConfig
+  syncLeaderboardProjection
 } from "../commands.js";
 
 export async function handleSaleCommand(payload) {
@@ -107,70 +105,20 @@ export async function handleSaleCommand(payload) {
 
   if (!leaderboardChannelId) {
     responseLines.push("Leaderboard channel not set");
-  } else if (leaderboardMessageTsList.length === 0) {
-    responseLines.push("Leaderboard message not set");
   } else {
-    const leaderboard = await buildAllTimeLeaderboardParts(supabase, payload.workspaceId);
+    const leaderboardSyncResult = await syncLeaderboardProjection(
+      supabase,
+      payload.workspaceId,
+      leaderboardChannelId,
+      leaderboardMessageTsList
+    );
 
-    if (leaderboard.error) {
-      responseLines.push(`Failed to build leaderboard message.\n${leaderboard.error}`);
-    } else {
-      const nextMessageTsList = [...leaderboardMessageTsList];
-      const sharedCount = Math.min(nextMessageTsList.length, leaderboard.parts.length);
-      let leaderboardMessageFlowFailed = false;
+    if (leaderboardSyncResult.error) {
+      responseLines.push(leaderboardSyncResult.error);
+    }
 
-      for (let index = 0; index < sharedCount; index += 1) {
-        const { error: leaderboardUpdateError } = await updateSlackMessage(
-          leaderboardChannelId,
-          nextMessageTsList[index],
-          leaderboard.parts[index]
-        );
-
-        if (leaderboardUpdateError) {
-          responseLines.push(`Failed to refresh leaderboard message.\n${leaderboardUpdateError}`);
-          leaderboardMessageFlowFailed = true;
-          break;
-        }
-      }
-
-      if (!leaderboardMessageFlowFailed && leaderboard.parts.length > nextMessageTsList.length) {
-        for (let index = nextMessageTsList.length; index < leaderboard.parts.length; index += 1) {
-          const { error: postError, ts } = await postSlackMessage(leaderboardChannelId, leaderboard.parts[index]);
-
-          if (postError) {
-            responseLines.push(`Failed to create additional leaderboard message.\n${postError}`);
-            leaderboardMessageFlowFailed = true;
-            break;
-          }
-
-          nextMessageTsList.push(ts);
-        }
-      } else if (!leaderboardMessageFlowFailed && leaderboard.parts.length < nextMessageTsList.length) {
-        const extraMessageTsList = nextMessageTsList.slice(leaderboard.parts.length);
-
-        for (const extraTs of extraMessageTsList) {
-          const { error: deleteError } = await deleteSlackMessage(leaderboardChannelId, extraTs);
-
-          if (deleteError) {
-            responseLines.push(`Failed to remove extra leaderboard message.\n${deleteError}`);
-            leaderboardMessageFlowFailed = true;
-            break;
-          }
-        }
-
-        nextMessageTsList.length = leaderboard.parts.length;
-      }
-
-      if (!leaderboardMessageFlowFailed) {
-        const { error: configUpdateError } = await upsertWorkspaceConfig(supabase, payload.workspaceId, {
-          leaderboard_channel_id: leaderboardChannelId,
-          leaderboard_message_ts_list: nextMessageTsList
-        });
-
-        if (configUpdateError) {
-          responseLines.push(`Failed to save leaderboard message list.\n${configUpdateError.message}`);
-        }
-      }
+    for (const warning of leaderboardSyncResult.warnings ?? []) {
+      responseLines.push(warning);
     }
   }
 
