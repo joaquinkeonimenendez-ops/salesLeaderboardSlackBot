@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 
 const helpText =
-  "*Supported commands:*\n*/sale* - Functionality for this command will be added soon.\n*/setleaderboard* - Functionality for this command will be added soon.\n*/setsales* - Functionality for this command will be added soon.\n*/help* - Display a list of supported commands";
+  "*Supported commands:*\n*/sale* product, company, annual premium\n*/setleaderboard* - Sets the leaderboard channel\n*/setsales* - Sets the sales channel\n*/help* - Display a list of supported commands";
 
 export function GET() {
   return new Response("Method Not Allowed", {
@@ -196,5 +196,6 @@ export async function POST(request) {
     status: 404
   });
 }
+
 
 
