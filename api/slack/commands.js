@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 
 const helpText =
-  "*Supported commands:*\n*/sale* product, company, annual premium\n*/setLeaderboardChannel* - Sets the leaderboard channel\n*/setSalesChannel* - Sets the sales channel\n*/dumpRawData* - Prints all raw data for debugging purposes\n*/clearRawData* - Clears all raw data used for debugging purposes\n*/help* - Display a list of supported commands";
+  "*Supported commands:*\n*/sale* product, company, annual premium\n*/setLeaderboard* - Sets the leaderboard channel\n*/setSales* - Sets the sales channel\n*/help* - Display a list of supported commands";
 
 export function GET() {
   return new Response("Method Not Allowed", {
@@ -72,17 +72,17 @@ export async function POST(request) {
     });
   }
 
-  if (command === "/setLeaderboardChannel") {
+  if (command === "/setLeaderboard") {
     return Response.json({
       response_type: "in_channel",
-      text: "/setLeaderboardChannel recieved. Functionality for this command will be added soon."
+      text: "/setLeaderboard recieved. Functionality for this command will be added soon."
     });
   }
 
-  if (command === "/setSalesChannel") {
+  if (command === "/setSales") {
     return Response.json({
       response_type: "in_channel",
-      text: "/setSalesChannel recieved. Functionality for this command will be added soon."
+      text: "/setSales recieved. Functionality for this command will be added soon."
     });
   }
 
