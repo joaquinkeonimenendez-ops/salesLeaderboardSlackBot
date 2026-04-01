@@ -165,6 +165,12 @@ export function parseSaleCommandText(text) {
     };
   }
 
+  if (annualPremium <= 0) {
+    return {
+      error: "Annual premium must be greater than zero. Example: /sale Cyber, Acme, 12000"
+    };
+  }
+
   return {
     product,
     company,
