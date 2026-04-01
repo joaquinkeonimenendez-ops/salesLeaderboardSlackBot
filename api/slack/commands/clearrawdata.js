@@ -9,15 +9,18 @@ export async function handleClearRawDataCommand() {
 
   const [
     { error: salesDeleteError, count: salesDeletedCount },
+    { error: leaderboardDeleteError, count: leaderboardDeletedCount },
     { error: configDeleteError, count: configDeletedCount }
   ] = await Promise.all([
     supabase.from("sales_data").delete({ count: "exact" }).not("id", "is", null),
+    supabase.from("leaderboard_all_time").delete({ count: "exact" }).not("workspace_id", "is", null),
     supabase.from("config").delete({ count: "exact" }).not("workspace_id", "is", null)
   ]);
 
-  if (salesDeleteError || configDeleteError) {
+  if (salesDeleteError || leaderboardDeleteError || configDeleteError) {
     const errorText = [
       salesDeleteError ? `sales_data: ${salesDeleteError.message}` : null,
+      leaderboardDeleteError ? `leaderboard_all_time: ${leaderboardDeleteError.message}` : null,
       configDeleteError ? `config: ${configDeleteError.message}` : null
     ]
       .filter(Boolean)
@@ -27,6 +30,6 @@ export async function handleClearRawDataCommand() {
   }
 
   return inChannelResponse(
-    `Raw data cleared.\nconfig rows deleted: ${configDeletedCount ?? 0}\nsales_data rows deleted: ${salesDeletedCount ?? 0}`
+    `Raw data cleared.\nconfig rows deleted: ${configDeletedCount ?? 0}\nsales_data rows deleted: ${salesDeletedCount ?? 0}\nleaderboard_all_time rows deleted: ${leaderboardDeletedCount ?? 0}`
   );
 }

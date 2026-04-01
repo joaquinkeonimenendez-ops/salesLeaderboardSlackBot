@@ -7,16 +7,21 @@ export async function handleDumpRawDataCommand() {
     return inChannelResponse("Supabase is not configured. Add SUPABASE_URL and SUPABASE_SECRET_KEY in Vercel.");
   }
 
-  const [{ data: configData, error: configError }, { data: salesData, error: salesError }] =
-    await Promise.all([
-      supabase.from("config").select("*"),
-      supabase.from("sales_data").select("*")
-    ]);
+  const [
+    { data: configData, error: configError },
+    { data: salesData, error: salesError },
+    { data: leaderboardData, error: leaderboardError }
+  ] = await Promise.all([
+    supabase.from("config").select("*"),
+    supabase.from("sales_data").select("*"),
+    supabase.from("leaderboard_all_time").select("*")
+  ]);
 
-  if (configError || salesError) {
+  if (configError || salesError || leaderboardError) {
     const errorText = [
       configError ? `config: ${configError.message}` : null,
-      salesError ? `sales_data: ${salesError.message}` : null
+      salesError ? `sales_data: ${salesError.message}` : null,
+      leaderboardError ? `leaderboard_all_time: ${leaderboardError.message}` : null
     ]
       .filter(Boolean)
       .join("\n");
@@ -28,7 +33,8 @@ export async function handleDumpRawDataCommand() {
     [
       "*Raw data dump:*",
       formatSlackCodeBlock("config", configData),
-      formatSlackCodeBlock("sales_data", salesData)
+      formatSlackCodeBlock("sales_data", salesData),
+      formatSlackCodeBlock("leaderboard_all_time", leaderboardData)
     ].join("\n\n")
   );
 }
