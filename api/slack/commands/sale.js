@@ -49,7 +49,7 @@ export async function handleSaleCommand(payload) {
     return inChannelResponse(`Failed to record sale.\n${saleInsertError.message}`);
   }
 
-  const responseLines = [];
+  const responseLines = [`Sale recorded with id ${saleRow.id}.`];
   const salesChannelId = configRow?.sales_channel_id;
   const leaderboardChannelId = configRow?.leaderboard_channel_id;
   const updatesChannelId = configRow?.updates_channel_id;
@@ -79,6 +79,7 @@ export async function handleSaleCommand(payload) {
 
   return inChannelResponse(responseLines.join("\n"));
 }
+
 
 
 
