@@ -34,6 +34,44 @@ function formatSlackCodeBlock(label, data) {
   return `*${label}*\n\`\`\`${json}\`\`\``;
 }
 
+function formatCurrency(amount) {
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  }).format(amount);
+}
+
+function parseSaleCommandText(text) {
+  const parts = (text ?? "")
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean);
+
+  if (parts.length !== 3) {
+    return {
+      error: "Usage: /sale product, company, annual premium"
+    };
+  }
+
+  const [product, company, annualPremiumRaw] = parts;
+  const normalizedAmount = annualPremiumRaw.replace(/[$,\s]/g, "");
+  const annualPremium = Number(normalizedAmount);
+
+  if (!Number.isFinite(annualPremium)) {
+    return {
+      error: "Annual premium must be a number. Example: /sale Cyber, Acme, 12000"
+    };
+  }
+
+  return {
+    product,
+    company,
+    annualPremium
+  };
+}
+
 async function upsertWorkspaceChannelConfig(supabase, workspaceId, columnName, channelId) {
   const payload = {
     workspace_id: workspaceId,
@@ -47,6 +85,40 @@ async function upsertWorkspaceChannelConfig(supabase, workspaceId, columnName, c
     })
     .select()
     .single();
+}
+
+async function postSlackMessage(channel, text) {
+  const botToken = process.env.SLACK_BOT_TOKEN;
+
+  if (!botToken) {
+    return {
+      error: "Slack bot token is not configured. Add SLACK_BOT_TOKEN in Vercel."
+    };
+  }
+
+  const response = await fetch("https://slack.com/api/chat.postMessage", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${botToken}`,
+      "Content-Type": "application/json; charset=utf-8"
+    },
+    body: JSON.stringify({
+      channel,
+      text
+    })
+  });
+
+  const result = await response.json();
+
+  if (!response.ok || !result.ok) {
+    return {
+      error: result.error || `Slack API request failed with status ${response.status}`
+    };
+  }
+
+  return {
+    error: null
+  };
 }
 
 export async function POST(request) {
@@ -96,6 +168,8 @@ export async function POST(request) {
   const command = formData.get("command");
   const workspaceId = formData.get("team_id");
   const channelId = formData.get("channel_id");
+  const userId = formData.get("user_id");
+  const text = formData.get("text");
 
   if (command === "/help") {
     return Response.json({
@@ -105,9 +179,89 @@ export async function POST(request) {
   }
 
   if (command === "/sale") {
+    const supabase = createSupabaseAdminClient();
+
+    if (!supabase) {
+      return Response.json({
+        response_type: "in_channel",
+        text: "Supabase is not configured. Add SUPABASE_URL and SUPABASE_SECRET_KEY in Vercel."
+      });
+    }
+
+    if (!workspaceId || !userId) {
+      return Response.json({
+        response_type: "in_channel",
+        text: "Slack request did not include workspace or user information."
+      });
+    }
+
+    const parsedSale = parseSaleCommandText(text);
+
+    if (parsedSale.error) {
+      return Response.json({
+        response_type: "in_channel",
+        text: parsedSale.error
+      });
+    }
+
+    const { data: configRow, error: configError } = await supabase
+      .from("config")
+      .select("leaderboard_channel_id, sales_channel_id")
+      .eq("workspace_id", workspaceId)
+      .maybeSingle();
+
+    if (configError) {
+      return Response.json({
+        response_type: "in_channel",
+        text: `Failed to load workspace config.\n${configError.message}`
+      });
+    }
+
+    const { data: saleRow, error: saleInsertError } = await supabase
+      .from("sales_data")
+      .insert({
+        workspace_id: workspaceId,
+        user_id: userId,
+        product: parsedSale.product,
+        company: parsedSale.company,
+        annual_premium: parsedSale.annualPremium
+      })
+      .select("id")
+      .single();
+
+    if (saleInsertError) {
+      return Response.json({
+        response_type: "in_channel",
+        text: `Failed to record sale.\n${saleInsertError.message}`
+      });
+    }
+
+    const responseLines = [];
+    const salesChannelId = configRow?.sales_channel_id;
+    const leaderboardChannelId = configRow?.leaderboard_channel_id;
+
+    if (!salesChannelId) {
+      responseLines.push("Sales channel not set");
+    } else {
+      const announcement = `SALE! | <@${userId}> | ${parsedSale.product} | ${parsedSale.company} | ${formatCurrency(parsedSale.annualPremium)}\n${saleRow.id}`;
+      const { error: slackPostError } = await postSlackMessage(salesChannelId, announcement);
+
+      if (slackPostError) {
+        responseLines.push(`Failed to post sale announcement.\n${slackPostError}`);
+      }
+    }
+
+    if (!leaderboardChannelId) {
+      responseLines.push("Leaderboard channel not set");
+    }
+
+    if (responseLines.length === 0) {
+      responseLines.push(`Sale recorded with id ${saleRow.id}.`);
+    }
+
     return Response.json({
       response_type: "in_channel",
-      text: "/sale recieved. Functionality for this command will be added soon."
+      text: responseLines.join("\n")
     });
   }
 
