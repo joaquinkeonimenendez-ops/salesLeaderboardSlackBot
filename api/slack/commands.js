@@ -7,6 +7,8 @@ import { handleSaleCommand } from "./commands/sale.js";
 import { handleSetLeaderboardCommand } from "./commands/setleaderboard.js";
 import { handleSetSalesCommand } from "./commands/setsales.js";
 import { handleSetUpdatesCommand } from "./commands/setupdates.js";
+import { handleWeeklyUpdateCommand } from "./commands/weeklyupdate.js";
+import { handleMonthlyUpdateCommand } from "./commands/monthlyupdate.js";
 
 const helpText =
   "*Supported commands:*\n*/sale* product, company, annual premium\n*/setleaderboard* - Sets the leaderboard channel\n*/setsales* - Sets the sales channel\n*/setupdates* - Sets the weekly/monthly updates channel\n*/help* - Display a list of supported commands";
@@ -17,6 +19,8 @@ const commandHandlers = {
   "/setleaderboard": handleSetLeaderboardCommand,
   "/setsales": handleSetSalesCommand,
   "/setupdates": handleSetUpdatesCommand,
+  "/weeklyupdate": handleWeeklyUpdateCommand,
+  "/monthlyupdate": handleMonthlyUpdateCommand,
   "/dumprawdata": handleDumpRawDataCommand,
   "/clearrawdata": handleClearRawDataCommand
 };
@@ -374,4 +378,6 @@ export async function POST(request) {
 
   return handler(payload);
 }
+
+
 
