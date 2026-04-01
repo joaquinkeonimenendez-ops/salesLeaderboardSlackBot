@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 
 const helpText =
-  "*Supported commands:*\n*/dumprawdata* - Prints the current contents of the config and sales_data tables\n*/help* - Display a list of supported commands";
+  "*Supported commands:*\n*/help* - Display a list of supported commands";
 
 export function GET() {
   return new Response("Method Not Allowed", {
@@ -87,6 +87,27 @@ export async function POST(request) {
     });
   }
 
+  if (command === "/sale") {
+    return Response.json({
+      response_type: "in_channel",
+      text: "/sale recieved. Functionality for this command will be added soon."
+    });
+  }
+
+  if (command === "/setleaderboard") {
+    return Response.json({
+      response_type: "in_channel",
+      text: "/setleaderboard recieved. Functionality for this command will be added soon."
+    });
+  }
+
+  if (command === "/setsales") {
+    return Response.json({
+      response_type: "in_channel",
+      text: "/setsales recieved. Functionality for this command will be added soon."
+    });
+  }
+
   if (command === "/dumprawdata") {
     const supabase = createSupabaseAdminClient();
 
@@ -124,6 +145,13 @@ export async function POST(request) {
         formatSlackCodeBlock("config", configData),
         formatSlackCodeBlock("sales_data", salesData)
       ].join("\n\n")
+    });
+  }
+
+  if (command === "/clearrawdata") {
+    return Response.json({
+      response_type: "in_channel",
+      text: "/clearrawdata recieved. Functionality for this command will be added soon."
     });
   }
 
