@@ -21,7 +21,7 @@ export async function POST(request) {
   if (command === "/help") {
     return Response.json({
       response_type: "in_channel",
-      text: "Pretty soon we'll add a list of commands here"
+      text: "*Supported commands:*\n/sale product, company, annual premium\n/leaderboard - Sets the leaderboard channel"
     });
   }
 
