@@ -4,7 +4,8 @@
   "description": "Minimal Slack slash command bot for Vercel",
   "type": "module",
   "scripts": {
-    "dev": "vercel dev"
+    "dev": "vercel dev",
+    "test:sales": "node scripts/send-sale-test-data.mjs"
   },
   "license": "MIT",
   "dependencies": {
