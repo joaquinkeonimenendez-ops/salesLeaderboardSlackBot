@@ -275,9 +275,9 @@ function getBusinessDateParts(date) {
   };
 }
 
-function subtractDays(parts, days) {
+function shiftDays(parts, days) {
   const utcDate = new Date(Date.UTC(parts.year, parts.month - 1, parts.day));
-  utcDate.setUTCDate(utcDate.getUTCDate() - days);
+  utcDate.setUTCDate(utcDate.getUTCDate() + days);
   return {
     year: utcDate.getUTCFullYear(),
     month: utcDate.getUTCMonth() + 1,
@@ -418,9 +418,10 @@ export async function buildWeeklySalesReportParts(supabase, workspaceId) {
 
   const currentParts = getBusinessDateParts(new Date());
   const weekdayIndex = weekdayIndexByName[currentParts.weekday] ?? 0;
-  const startParts = subtractDays(currentParts, weekdayIndex);
+  const endParts = shiftDays(currentParts, -weekdayIndex - 1);
+  const startParts = shiftDays(endParts, -6);
   const startKey = dateKey(startParts);
-  const endKey = dateKey(currentParts);
+  const endKey = dateKey(endParts);
   const filteredRows = (data ?? []).filter((row) => {
     const rowParts = getBusinessDateParts(new Date(row.timestamp));
     const rowKey = dateKey(rowParts);
@@ -429,7 +430,7 @@ export async function buildWeeklySalesReportParts(supabase, workspaceId) {
 
   return {
     error: null,
-    parts: buildReportParts("Weekly Sales Report", filteredRows, startParts, currentParts)
+    parts: buildReportParts("Weekly Sales Report", filteredRows, startParts, endParts)
   };
 }
 
@@ -446,13 +447,21 @@ export async function buildMonthlySalesReportParts(supabase, workspaceId) {
   }
 
   const currentParts = getBusinessDateParts(new Date());
+  const endParts = shiftDays(
+    {
+      year: currentParts.year,
+      month: currentParts.month,
+      day: 1
+    },
+    -1
+  );
   const startParts = {
-    year: currentParts.year,
-    month: currentParts.month,
+    year: endParts.year,
+    month: endParts.month,
     day: 1
   };
   const startKey = dateKey(startParts);
-  const endKey = dateKey(currentParts);
+  const endKey = dateKey(endParts);
   const filteredRows = (data ?? []).filter((row) => {
     const rowParts = getBusinessDateParts(new Date(row.timestamp));
     const rowKey = dateKey(rowParts);
@@ -461,7 +470,7 @@ export async function buildMonthlySalesReportParts(supabase, workspaceId) {
 
   return {
     error: null,
-    parts: buildReportParts("Monthly Sales Report", filteredRows, startParts, currentParts)
+    parts: buildReportParts("Monthly Sales Report", filteredRows, startParts, endParts)
   };
 }
 
