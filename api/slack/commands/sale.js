@@ -3,7 +3,7 @@ import {
   createSupabaseAdminClient,
   deleteSlackMessage,
   formatCurrency,
-  inChannelResponse,
+  ephemeralResponse,
   normalizeLeaderboardMessageTsList,
   parseSaleCommandText,
   postSlackMessage,
@@ -15,17 +15,17 @@ export async function handleSaleCommand(payload) {
   const supabase = createSupabaseAdminClient();
 
   if (!supabase) {
-    return inChannelResponse("Supabase is not configured. Add SUPABASE_URL and SUPABASE_SECRET_KEY in Vercel.");
+    return ephemeralResponse("Supabase is not configured. Add SUPABASE_URL and SUPABASE_SECRET_KEY in Vercel.");
   }
 
   if (!payload.workspaceId || !payload.userId) {
-    return inChannelResponse("Slack request did not include workspace or user information.");
+    return ephemeralResponse("Slack request did not include workspace or user information.");
   }
 
   const parsedSale = parseSaleCommandText(payload.text);
 
   if (parsedSale.error) {
-    return inChannelResponse(parsedSale.error);
+    return ephemeralResponse(parsedSale.error);
   }
 
   const { data: configRow, error: configError } = await supabase
@@ -35,7 +35,7 @@ export async function handleSaleCommand(payload) {
     .maybeSingle();
 
   if (configError) {
-    return inChannelResponse(`Failed to load workspace config.\n${configError.message}`);
+    return ephemeralResponse(`Failed to load workspace config.\n${configError.message}`);
   }
 
   const { data: saleRow, error: saleInsertError } = await supabase
@@ -51,7 +51,7 @@ export async function handleSaleCommand(payload) {
     .single();
 
   if (saleInsertError) {
-    return inChannelResponse(`Failed to record sale.\n${saleInsertError.message}`);
+    return ephemeralResponse(`Failed to record sale.\n${saleInsertError.message}`);
   }
 
   const responseLines = [`Sale recorded with id ${saleRow.id}.`];
@@ -178,5 +178,6 @@ export async function handleSaleCommand(payload) {
     responseLines.push("Updates channel not set");
   }
 
-  return inChannelResponse(responseLines.join("\n"));
+  return ephemeralResponse(responseLines.join("\n"));
 }
+

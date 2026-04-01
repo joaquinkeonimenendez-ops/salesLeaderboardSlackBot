@@ -1,10 +1,10 @@
-import { formatSlackCodeBlock, inChannelResponse, createSupabaseAdminClient } from "../commands.js";
+import { formatSlackCodeBlock, ephemeralResponse, createSupabaseAdminClient } from "../commands.js";
 
 export async function handleDumpRawDataCommand() {
   const supabase = createSupabaseAdminClient();
 
   if (!supabase) {
-    return inChannelResponse("Supabase is not configured. Add SUPABASE_URL and SUPABASE_SECRET_KEY in Vercel.");
+    return ephemeralResponse("Supabase is not configured. Add SUPABASE_URL and SUPABASE_SECRET_KEY in Vercel.");
   }
 
   const [
@@ -26,10 +26,10 @@ export async function handleDumpRawDataCommand() {
       .filter(Boolean)
       .join("\n");
 
-    return inChannelResponse(`Failed to dump raw data.\n${errorText}`);
+    return ephemeralResponse(`Failed to dump raw data.\n${errorText}`);
   }
 
-  return inChannelResponse(
+  return ephemeralResponse(
     [
       "*Raw data dump:*",
       formatSlackCodeBlock("config", configData),
@@ -38,3 +38,4 @@ export async function handleDumpRawDataCommand() {
     ].join("\n\n")
   );
 }
+

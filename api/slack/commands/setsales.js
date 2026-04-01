@@ -1,6 +1,6 @@
 import {
   createSupabaseAdminClient,
-  inChannelResponse,
+  ephemeralResponse,
   upsertWorkspaceChannelConfig
 } from "../commands.js";
 
@@ -8,11 +8,11 @@ export async function handleSetSalesCommand(payload) {
   const supabase = createSupabaseAdminClient();
 
   if (!supabase) {
-    return inChannelResponse("Supabase is not configured. Add SUPABASE_URL and SUPABASE_SECRET_KEY in Vercel.");
+    return ephemeralResponse("Supabase is not configured. Add SUPABASE_URL and SUPABASE_SECRET_KEY in Vercel.");
   }
 
   if (!payload.workspaceId || !payload.channelId) {
-    return inChannelResponse("Slack request did not include workspace or channel information.");
+    return ephemeralResponse("Slack request did not include workspace or channel information.");
   }
 
   const { error } = await upsertWorkspaceChannelConfig(
@@ -23,8 +23,9 @@ export async function handleSetSalesCommand(payload) {
   );
 
   if (error) {
-    return inChannelResponse(`Failed to set sales channel.\n${error.message}`);
+    return ephemeralResponse(`Failed to set sales channel.\n${error.message}`);
   }
 
-  return inChannelResponse(`Sales channel set to <#${payload.channelId}> for workspace ${payload.workspaceId}.`);
+  return ephemeralResponse(`Sales channel set to <#${payload.channelId}> for workspace ${payload.workspaceId}.`);
 }
+

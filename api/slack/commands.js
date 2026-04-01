@@ -52,6 +52,13 @@ export function inChannelResponse(text) {
   });
 }
 
+export function ephemeralResponse(text) {
+  return Response.json({
+    response_type: "ephemeral",
+    text
+  });
+}
+
 function errorResponse(status, text) {
   return new Response(text, {
     status
@@ -556,3 +563,4 @@ export async function POST(request) {
 
   return handler(payload);
 }
+

@@ -1,5 +1,6 @@
-import { getHelpText, inChannelResponse } from "../commands.js";
+import { getHelpText, ephemeralResponse } from "../commands.js";
 
 export async function handleHelpCommand() {
-  return inChannelResponse(getHelpText());
+  return ephemeralResponse(getHelpText());
 }
+

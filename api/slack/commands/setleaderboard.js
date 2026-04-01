@@ -1,7 +1,7 @@
 import {
   buildAllTimeLeaderboardParts,
   createSupabaseAdminClient,
-  inChannelResponse,
+  ephemeralResponse,
   postSlackMessage,
   upsertWorkspaceConfig
 } from "../commands.js";
@@ -10,17 +10,17 @@ export async function handleSetLeaderboardCommand(payload) {
   const supabase = createSupabaseAdminClient();
 
   if (!supabase) {
-    return inChannelResponse("Supabase is not configured. Add SUPABASE_URL and SUPABASE_SECRET_KEY in Vercel.");
+    return ephemeralResponse("Supabase is not configured. Add SUPABASE_URL and SUPABASE_SECRET_KEY in Vercel.");
   }
 
   if (!payload.workspaceId || !payload.channelId) {
-    return inChannelResponse("Slack request did not include workspace or channel information.");
+    return ephemeralResponse("Slack request did not include workspace or channel information.");
   }
 
   const leaderboard = await buildAllTimeLeaderboardParts(supabase, payload.workspaceId);
 
   if (leaderboard.error) {
-    return inChannelResponse(`Failed to build leaderboard message.\n${leaderboard.error}`);
+    return ephemeralResponse(`Failed to build leaderboard message.\n${leaderboard.error}`);
   }
 
   const messageTsList = [];
@@ -29,7 +29,7 @@ export async function handleSetLeaderboardCommand(payload) {
     const postResult = await postSlackMessage(payload.channelId, partText);
 
     if (postResult.error) {
-      return inChannelResponse(`Failed to create leaderboard message.\n${postResult.error}`);
+      return ephemeralResponse(`Failed to create leaderboard message.\n${postResult.error}`);
     }
 
     messageTsList.push(postResult.ts);
@@ -41,10 +41,11 @@ export async function handleSetLeaderboardCommand(payload) {
   });
 
   if (error) {
-    return inChannelResponse(`Failed to save leaderboard configuration.\n${error.message}`);
+    return ephemeralResponse(`Failed to save leaderboard configuration.\n${error.message}`);
   }
 
-  return inChannelResponse(
+  return ephemeralResponse(
     `Leaderboard channel set to <#${payload.channelId}> for workspace ${payload.workspaceId}.`
   );
 }
+

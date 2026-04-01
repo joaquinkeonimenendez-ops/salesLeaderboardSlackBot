@@ -1,19 +1,24 @@
 import {
   buildWeeklySalesReportParts,
   createSupabaseAdminClient,
-  inChannelResponse,
+  ephemeralResponse,
   postSlackMessage
 } from "../commands.js";
+
+async function postWeeklyFailure(channelId, message) {
+  const { error } = await postSlackMessage(channelId, `Weekly update failed.\n${message}`);
+  return error;
+}
 
 export async function handleWeeklyUpdateCommand(payload) {
   const supabase = createSupabaseAdminClient();
 
   if (!supabase) {
-    return inChannelResponse("Supabase is not configured. Add SUPABASE_URL and SUPABASE_SECRET_KEY in Vercel.");
+    return ephemeralResponse("Supabase is not configured. Add SUPABASE_URL and SUPABASE_SECRET_KEY in Vercel.");
   }
 
   if (!payload.workspaceId) {
-    return inChannelResponse("Slack request did not include workspace information.");
+    return ephemeralResponse("Slack request did not include workspace information.");
   }
 
   const { data: configRow, error: configError } = await supabase
@@ -23,26 +28,39 @@ export async function handleWeeklyUpdateCommand(payload) {
     .maybeSingle();
 
   if (configError) {
-    return inChannelResponse(`Failed to load workspace config.\n${configError.message}`);
+    return ephemeralResponse(`Failed to load workspace config.\n${configError.message}`);
   }
 
   if (!configRow?.updates_channel_id) {
-    return inChannelResponse("Updates channel not set");
+    return ephemeralResponse("Updates channel not set");
   }
 
+  const updatesChannelId = configRow.updates_channel_id;
   const report = await buildWeeklySalesReportParts(supabase, payload.workspaceId);
 
   if (report.error) {
-    return inChannelResponse(`Failed to build weekly report.\n${report.error}`);
+    const botPostError = await postWeeklyFailure(updatesChannelId, report.error);
+
+    if (botPostError) {
+      return ephemeralResponse(`Failed to build weekly report.\n${report.error}\nFailed to post error notice.\n${botPostError}`);
+    }
+
+    return ephemeralResponse(`Weekly update failure posted to <#${updatesChannelId}>.`);
   }
 
   for (const partText of report.parts) {
-    const { error: slackPostError } = await postSlackMessage(configRow.updates_channel_id, partText);
+    const { error: slackPostError } = await postSlackMessage(updatesChannelId, partText);
 
     if (slackPostError) {
-      return inChannelResponse(`Failed to post weekly update.\n${slackPostError}`);
+      const botPostError = await postWeeklyFailure(updatesChannelId, `Failed to post weekly update.\n${slackPostError}`);
+
+      if (botPostError) {
+        return ephemeralResponse(`Failed to post weekly update.\n${slackPostError}\nFailed to post error notice.\n${botPostError}`);
+      }
+
+      return ephemeralResponse(`Weekly update failure posted to <#${updatesChannelId}>.`);
     }
   }
 
-  return inChannelResponse(`Weekly update sent to <#${configRow.updates_channel_id}>.`);
+  return ephemeralResponse(`Weekly update sent to <#${updatesChannelId}>.`);
 }
