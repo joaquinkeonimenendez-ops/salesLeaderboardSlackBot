@@ -9,7 +9,7 @@ import { handleSetSalesCommand } from "./commands/setsales.js";
 import { handleSetUpdatesCommand } from "./commands/setupdates.js";
 
 const helpText =
-  "*Supported commands:*\n*/sale* product, company, annual premium\n*/setleaderboard* - Sets the leaderboard channel\n*/setsales* - Sets the sales channel\n*/setupdates* - Sets the update channel\n*/help* - Display a list of supported commands";
+  "*Supported commands:*\n*/sale* product, company, annual premium\n*/setleaderboard* - Sets the leaderboard channel\n*/setsales* - Sets the sales channel\n*/setupdates* - Sets the weekly/monthly updates channel\n*/help* - Display a list of supported commands";
 
 const commandHandlers = {
   "/help": handleHelpCommand,
@@ -237,6 +237,7 @@ export async function POST(request) {
 
   return handler(payload);
 }
+
 
 
 
