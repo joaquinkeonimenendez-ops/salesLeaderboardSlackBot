@@ -6,5 +6,8 @@
   "scripts": {
     "dev": "vercel dev"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "dependencies": {
+    "@supabase/supabase-js": "^2.101.1"
+  }
 }

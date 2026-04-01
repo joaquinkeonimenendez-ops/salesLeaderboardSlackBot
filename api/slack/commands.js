@@ -1,7 +1,8 @@
 import crypto from "node:crypto";
+import { createClient } from "@supabase/supabase-js";
 
 const helpText =
-  "*Supported commands:*\n*/sale* product, company, annual premium\n*/setleaderboard* - Sets the leaderboard channel\n*/setsales* - Sets the sales channel\n*/help* - Display a list of supported commands";
+  "*Supported commands:*\n*/dumprawdata* - Prints the current contents of the config and sales_data tables\n*/help* - Display a list of supported commands";
 
 export function GET() {
   return new Response("Method Not Allowed", {
@@ -10,6 +11,27 @@ export function GET() {
       Allow: "POST"
     }
   });
+}
+
+function createSupabaseAdminClient() {
+  const supabaseUrl = process.env.SUPABASE_URL;
+  const supabaseSecretKey = process.env.SUPABASE_SECRET_KEY;
+
+  if (!supabaseUrl || !supabaseSecretKey) {
+    return null;
+  }
+
+  return createClient(supabaseUrl, supabaseSecretKey, {
+    auth: {
+      autoRefreshToken: false,
+      persistSession: false
+    }
+  });
+}
+
+function formatSlackCodeBlock(label, data) {
+  const json = JSON.stringify(data, null, 2);
+  return `*${label}*\n\`\`\`${json}\`\`\``;
 }
 
 export async function POST(request) {
@@ -65,38 +87,43 @@ export async function POST(request) {
     });
   }
 
-  if (command === "/sale") {
-    return Response.json({
-      response_type: "in_channel",
-      text: "/sale recieved. Functionality for this command will be added soon."
-    });
-  }
-
-  if (command === "/setleaderboard") {
-    return Response.json({
-      response_type: "in_channel",
-      text: "/setleaderboard recieved. Functionality for this command will be added soon."
-    });
-  }
-
-  if (command === "/setsales") {
-    return Response.json({
-      response_type: "in_channel",
-      text: "/setsales recieved. Functionality for this command will be added soon."
-    });
-  }
-
   if (command === "/dumprawdata") {
-    return Response.json({
-      response_type: "in_channel",
-      text: "/dumprawdata recieved. Functionality for this command will be added soon."
-    });
-  }
+    const supabase = createSupabaseAdminClient();
 
-  if (command === "/clearrawdata") {
+    if (!supabase) {
+      return Response.json({
+        response_type: "in_channel",
+        text: "Supabase is not configured. Add SUPABASE_URL and SUPABASE_SECRET_KEY in Vercel."
+      });
+    }
+
+    const [{ data: configData, error: configError }, { data: salesData, error: salesError }] =
+      await Promise.all([
+        supabase.from("config").select("*"),
+        supabase.from("sales_data").select("*")
+      ]);
+
+    if (configError || salesError) {
+      const errorText = [
+        configError ? `config: ${configError.message}` : null,
+        salesError ? `sales_data: ${salesError.message}` : null
+      ]
+        .filter(Boolean)
+        .join("\n");
+
+      return Response.json({
+        response_type: "in_channel",
+        text: `Failed to dump raw data.\n${errorText}`
+      });
+    }
+
     return Response.json({
       response_type: "in_channel",
-      text: "/clearrawdata recieved. Functionality for this command will be added soon."
+      text: [
+        "*Raw data dump:*",
+        formatSlackCodeBlock("config", configData),
+        formatSlackCodeBlock("sales_data", salesData)
+      ].join("\n\n")
     });
   }
 
