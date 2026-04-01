@@ -1,0 +1,9 @@
+{
+  "name": "slackbot",
+  "version": "1.0.0",
+  "description": "Minimal Slack slash command bot for Vercel",
+  "scripts": {
+    "dev": "vercel dev"
+  },
+  "license": "MIT"
+}
