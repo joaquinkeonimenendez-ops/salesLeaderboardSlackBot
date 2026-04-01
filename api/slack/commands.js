@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 
 const helpText =
-  "*Supported commands:*\n*/sale* product, company, annual premium\n*/setLeaderboard* - Sets the leaderboard channel\n*/setSales* - Sets the sales channel\n*/help* - Display a list of supported commands";
+  "*Supported commands:*\n*/sale* product, company, annual premium\n*/setleaderboard* - Sets the leaderboard channel\n*/setsales* - Sets the sales channel\n*/help* - Display a list of supported commands";
 
 export function GET() {
   return new Response("Method Not Allowed", {
@@ -72,31 +72,31 @@ export async function POST(request) {
     });
   }
 
-  if (command === "/setLeaderboard") {
+  if (command === "/setleaderboard") {
     return Response.json({
       response_type: "in_channel",
-      text: "/setLeaderboard recieved. Functionality for this command will be added soon."
+      text: "/setleaderboard recieved. Functionality for this command will be added soon."
     });
   }
 
-  if (command === "/setSales") {
+  if (command === "/setsales") {
     return Response.json({
       response_type: "in_channel",
-      text: "/setSales recieved. Functionality for this command will be added soon."
+      text: "/setsales recieved. Functionality for this command will be added soon."
     });
   }
 
-  if (command === "/dumpRawData") {
+  if (command === "/dumprawdata") {
     return Response.json({
       response_type: "in_channel",
-      text: "/dumpRawData recieved. Functionality for this command will be added soon."
+      text: "/dumprawdata recieved. Functionality for this command will be added soon."
     });
   }
 
-  if (command === "/clearRawData") {
+  if (command === "/clearrawdata") {
     return Response.json({
       response_type: "in_channel",
-      text: "/clearRawData recieved. Functionality for this command will be added soon."
+      text: "/clearrawdata recieved. Functionality for this command will be added soon."
     });
   }
 
