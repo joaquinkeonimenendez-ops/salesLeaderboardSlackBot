@@ -149,9 +149,40 @@ export async function POST(request) {
   }
 
   if (command === "/clearrawdata") {
+    const supabase = createSupabaseAdminClient();
+
+    if (!supabase) {
+      return Response.json({
+        response_type: "in_channel",
+        text: "Supabase is not configured. Add SUPABASE_URL and SUPABASE_SECRET_KEY in Vercel."
+      });
+    }
+
+    const [
+      { error: salesDeleteError, count: salesDeletedCount },
+      { error: configDeleteError, count: configDeletedCount }
+    ] = await Promise.all([
+      supabase.from("sales_data").delete({ count: "exact" }).not("id", "is", null),
+      supabase.from("config").delete({ count: "exact" }).not("workspace_id", "is", null)
+    ]);
+
+    if (salesDeleteError || configDeleteError) {
+      const errorText = [
+        salesDeleteError ? `sales_data: ${salesDeleteError.message}` : null,
+        configDeleteError ? `config: ${configDeleteError.message}` : null
+      ]
+        .filter(Boolean)
+        .join("\n");
+
+      return Response.json({
+        response_type: "in_channel",
+        text: `Failed to clear raw data.\n${errorText}`
+      });
+    }
+
     return Response.json({
       response_type: "in_channel",
-      text: "/clearrawdata recieved. Functionality for this command will be added soon."
+      text: `Raw data cleared.\nconfig rows deleted: ${configDeletedCount ?? 0}\nsales_data rows deleted: ${salesDeletedCount ?? 0}`
     });
   }
 
