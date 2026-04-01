@@ -225,19 +225,10 @@ async function callSlackApi(method, body) {
   };
 }
 
-function normalizeSlackMessagePayload(message) {
-  if (typeof message === "string") {
-    return { text: message };
-  }
-
-  return message ?? { text: "" };
-}
-
-export async function postSlackMessage(channel, message) {
-  const payload = normalizeSlackMessagePayload(message);
+export async function postSlackMessage(channel, text) {
   const result = await callSlackApi("chat.postMessage", {
     channel,
-    ...payload
+    text
   });
 
   if (result.error) {
@@ -252,12 +243,11 @@ export async function postSlackMessage(channel, message) {
   };
 }
 
-export async function updateSlackMessage(channel, ts, message) {
-  const payload = normalizeSlackMessagePayload(message);
+export async function updateSlackMessage(channel, ts, text) {
   const result = await callSlackApi("chat.update", {
     channel,
     ts,
-    ...payload
+    text
   });
 
   if (result.error) {
@@ -459,107 +449,11 @@ function formatReportDate(parts) {
   }).format(utcDate);
 }
 
-function formatCompactReportDate(parts) {
-  const utcDate = new Date(Date.UTC(parts.year, parts.month - 1, parts.day));
-  return new Intl.DateTimeFormat("en-US", {
-    timeZone: "UTC",
-    month: "short",
-    day: "numeric"
-  }).format(utcDate);
-}
-
-function buildPodiumLabel(rank) {
-  if (rank === 1) {
-    return ":first_place_medal:";
-  }
-
-  if (rank === 2) {
-    return ":second_place_medal:";
-  }
-
-  if (rank === 3) {
-    return ":third_place_medal:";
-  }
-
-  return `${rank}.`;
-}
-
-function formatSaleCount(count) {
-  return `${count} ${count === 1 ? "sale" : "sales"}`;
-}
-
-function buildLeaderboardRowsText(rows, getSummary) {
-  return rows
-    .map((row, index) => `${buildPodiumLabel(row.rank ?? index + 1)} <@${row.user_id}> - ${getSummary(row)}`)
-    .join("\n");
-}
-
-function buildSlackLeaderboardMessage({
-  title,
-  eyebrow,
-  partIndex,
-  partCount,
-  rowsText,
-  color,
-  emptyText
-}) {
-  const bodyText = rowsText || emptyText;
-  const fallbackText = `${title}\n${eyebrow}\nPart ${partIndex + 1} of ${partCount}\n${bodyText}`;
-
-  return {
-    text: fallbackText,
-    attachments: [
-      {
-        color,
-        blocks: [
-          {
-            type: "header",
-            text: {
-              type: "plain_text",
-              text: title
-            }
-          },
-          {
-            type: "context",
-            elements: [
-              {
-                type: "mrkdwn",
-                text: eyebrow
-              },
-              {
-                type: "mrkdwn",
-                text: `Part ${partIndex + 1} of ${partCount}`
-              }
-            ]
-          },
-          {
-            type: "section",
-            text: {
-              type: "mrkdwn",
-              text: bodyText
-            }
-          }
-        ]
-      }
-    ]
-  };
-}
-
-function buildReportParts(reportType, eyebrow, rows, startParts, endParts) {
-  const title = `${reportType} Sales Report - ${formatCompactReportDate(startParts)} - ${formatReportDate(endParts)}`;
+function buildReportParts(titlePrefix, rows, startParts, endParts) {
+  const title = `:calendar: ${titlePrefix}\n${formatReportDate(startParts)} - ${formatReportDate(endParts)}`;
 
   if (rows.length === 0) {
-    return [
-      buildSlackLeaderboardMessage({
-        title,
-        eyebrow,
-        partIndex: 0,
-        partCount: 1,
-        rowsText: "",
-        color: "#E8C15A",
-        emptyText: "_No sales recorded yet._"
-      })
-    ];
+    return [`${title}\nPart 1 of 1\nNo sales recorded yet.`];
   }
 
   const aggregates = new Map();
@@ -591,21 +485,22 @@ function buildReportParts(reportType, eyebrow, rows, startParts, endParts) {
     rowGroups.push(rankedRows.slice(index, index + partSize));
   }
 
-  return rowGroups.map((part, partIndex) => buildSlackLeaderboardMessage({
-    title,
-    eyebrow,
-    partIndex,
-    partCount: rowGroups.length,
-    rowsText: buildLeaderboardRowsText(
-      part.map((row, rowIndex) => ({
-        ...row,
-        rank: partIndex * partSize + rowIndex + 1
-      })),
-      (row) => `${formatSaleCount(row.sale_count)} - *${formatLeaderboardCurrency(row.total_annual_premium)}*`
-    ),
-    color: "#E8C15A",
-    emptyText: "_No sales recorded yet._"
-  }));
+  return rowGroups.map((part, partIndex) => {
+    const lines = partIndex === 0
+      ? [title, `Part ${partIndex + 1} of ${rowGroups.length}`]
+      : [`Part ${partIndex + 1} of ${rowGroups.length}`];
+
+    for (const [rowIndex, row] of part.entries()) {
+      const rank = partIndex * partSize + rowIndex + 1;
+      const rankLabel =
+        rank === 1 ? "\u{1F947}" : rank === 2 ? "\u{1F948}" : rank === 3 ? "\u{1F949}" : `${rank}.`;
+      lines.push(
+        `${rankLabel} <@${row.user_id}> - ${row.sale_count} sales - ${formatLeaderboardCurrency(row.total_annual_premium)}`
+      );
+    }
+
+    return lines.join("\n");
+  });
 }
 
 export async function buildAllTimeLeaderboardParts(supabase, workspaceId) {
@@ -625,17 +520,7 @@ export async function buildAllTimeLeaderboardParts(supabase, workspaceId) {
   if (!data || data.length === 0) {
     return {
       error: null,
-      parts: [
-        buildSlackLeaderboardMessage({
-          title: "All-Time Sales Leaderboard",
-          eyebrow: ":trophy: *ALL-TIME LEADERBOARD*",
-          partIndex: 0,
-          partCount: 1,
-          rowsText: "",
-          color: "#3B82F6",
-          emptyText: "_No sales recorded yet._"
-        })
-      ]
+      parts: ["*All time leaderboard*\n\nPart 1 of 1\nNo sales recorded yet."]
     };
   }
 
@@ -646,21 +531,22 @@ export async function buildAllTimeLeaderboardParts(supabase, workspaceId) {
     rowGroups.push(data.slice(index, index + partSize));
   }
 
-  const parts = rowGroups.map((part, partIndex) => buildSlackLeaderboardMessage({
-    title: "All-Time Sales Leaderboard",
-    eyebrow: ":trophy: *ALL-TIME LEADERBOARD*",
-    partIndex,
-    partCount: rowGroups.length,
-    rowsText: buildLeaderboardRowsText(
-      part.map((row, rowIndex) => ({
-        ...row,
-        rank: partIndex * partSize + rowIndex + 1
-      })),
-      (row) => `${formatSaleCount(row.sale_count)} - *${formatLeaderboardCurrency(row.total_annual_premium)}*`
-    ),
-    color: "#3B82F6",
-    emptyText: "_No sales recorded yet._"
-  }));
+  const parts = rowGroups.map((part, partIndex) => {
+    const lines = partIndex === 0
+      ? ["*All time leaderboard*", "", `Part ${partIndex + 1} of ${rowGroups.length}`]
+      : [`Part ${partIndex + 1} of ${rowGroups.length}`];
+
+    for (const [rowIndex, row] of part.entries()) {
+      const rank = partIndex * partSize + rowIndex + 1;
+      const rankLabel =
+        rank === 1 ? "\u{1F947}" : rank === 2 ? "\u{1F948}" : rank === 3 ? "\u{1F949}" : `${rank}.`;
+      lines.push(
+        `${rankLabel} <@${row.user_id}> - ${row.sale_count} sales - ${formatLeaderboardCurrency(row.total_annual_premium)}`
+      );
+    }
+
+    return lines.join("\n");
+  });
 
   return {
     error: null,
@@ -942,7 +828,7 @@ export async function buildWeeklySalesReportParts(supabase, workspaceId) {
 
   return {
     error: null,
-    parts: buildReportParts("Weekly", ":bar_chart: *WEEKLY RESULTS*", data ?? [], startParts, endParts)
+    parts: buildReportParts("WEEKLY RESULTS", data ?? [], startParts, endParts)
   };
 }
 
@@ -979,7 +865,7 @@ export async function buildMonthlySalesReportParts(supabase, workspaceId) {
 
   return {
     error: null,
-    parts: buildReportParts("Monthly", ":bar_chart: *MONTHLY RESULTS*", data ?? [], startParts, endParts)
+    parts: buildReportParts("MONTHLY RESULTS", data ?? [], startParts, endParts)
   };
 }
 

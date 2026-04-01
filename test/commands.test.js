@@ -533,7 +533,7 @@ test("runWeeklyUpdateForWorkspace posts each report part to Slack", async (t) =>
   assert.equal(fetchCalls.length, 1);
   const body = JSON.parse(fetchCalls[0].init.body);
   assert.equal(body.channel, "C-UPDATES");
-  assert.match(body.text, /^Weekly Sales Report - Mar 22 - Mar 28, 2026\n:bar_chart: \*WEEKLY RESULTS\*/);
+  assert.match(body.text, /:calendar: WEEKLY RESULTS/);
 });
 
 test("runMonthlyUpdateForWorkspace reports a missing updates channel cleanly", async () => {
