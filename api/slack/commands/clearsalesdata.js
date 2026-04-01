@@ -1,6 +1,12 @@
 import { createSupabaseAdminClient, ephemeralResponse, isAdminUser } from "../commands.js";
 
 export async function handleClearSalesDataCommand(payload) {
+  return handleClearSalesDataCommandWithDependencies(payload, {
+    supabase: createSupabaseAdminClient()
+  });
+}
+
+export async function handleClearSalesDataCommandWithDependencies(payload, dependencies) {
   if (!isAdminUser(payload?.userId)) {
     return ephemeralResponse("Unauthorized slack user - see environment variables");
   }
@@ -9,7 +15,7 @@ export async function handleClearSalesDataCommand(payload) {
     return ephemeralResponse("Slack request did not include workspace information.");
   }
 
-  const supabase = createSupabaseAdminClient();
+  const supabase = dependencies?.supabase ?? createSupabaseAdminClient();
 
   if (!supabase) {
     return ephemeralResponse("Supabase is not configured. Add SUPABASE_URL and SUPABASE_SECRET_KEY in Vercel.");

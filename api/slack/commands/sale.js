@@ -9,7 +9,13 @@ import {
 } from "../commands.js";
 
 export async function processSaleCommand(payload) {
-  const supabase = createSupabaseAdminClient();
+  return processSaleCommandWithDependencies(payload, {
+    supabase: createSupabaseAdminClient()
+  });
+}
+
+export async function processSaleCommandWithDependencies(payload, dependencies) {
+  const supabase = dependencies?.supabase ?? createSupabaseAdminClient();
 
   if (!supabase) {
     return "Supabase is not configured. Add SUPABASE_URL and SUPABASE_SECRET_KEY in Vercel.";
