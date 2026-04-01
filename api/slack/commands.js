@@ -1,5 +1,8 @@
 import crypto from "node:crypto";
 
+const helpText =
+  "*Supported commands:*\n*/sale* product, company, annual premium\n*/setLeaderboardChannel* - Sets the leaderboard channel\n*/setSalesChannel* - Sets the sales channel\n*/dumpRawData* - Prints all raw data for debugging purposes\n*/clearRawData* - Clears all raw data used for debugging purposes\n*/help* - Display a list of supported commands";
+
 export function GET() {
   return new Response("Method Not Allowed", {
     status: 405,
@@ -55,17 +58,45 @@ export async function POST(request) {
   const formData = new URLSearchParams(rawBody);
   const command = formData.get("command");
 
-  if (command === "/hello") {
-    return Response.json({
-      response_type: "in_channel",
-      text: "Hello World!"
-    });
-  }
-
   if (command === "/help") {
     return Response.json({
       response_type: "in_channel",
-      text: "*Supported commands:*\n*/sale* product, company, annual premium\n*/setLeaderboardChannel* - Sets the leaderboard channel\n*/setSalesChannel* - Sets the sales channel\n*/dumpRawData* - Prints all raw data for debugging purposes\n*/clearRawData* - Clears all raw data used for debugging purposes\n*/help* - Display a list of supported commands"
+      text: helpText
+    });
+  }
+
+  if (command === "/sale") {
+    return Response.json({
+      response_type: "in_channel",
+      text: "/sale recieved. Functionality for this command will be added soon."
+    });
+  }
+
+  if (command === "/setLeaderboardChannel") {
+    return Response.json({
+      response_type: "in_channel",
+      text: "/setLeaderboardChannel recieved. Functionality for this command will be added soon."
+    });
+  }
+
+  if (command === "/setSalesChannel") {
+    return Response.json({
+      response_type: "in_channel",
+      text: "/setSalesChannel recieved. Functionality for this command will be added soon."
+    });
+  }
+
+  if (command === "/dumpRawData") {
+    return Response.json({
+      response_type: "in_channel",
+      text: "/dumpRawData recieved. Functionality for this command will be added soon."
+    });
+  }
+
+  if (command === "/clearRawData") {
+    return Response.json({
+      response_type: "in_channel",
+      text: "/clearRawData recieved. Functionality for this command will be added soon."
     });
   }
 
