@@ -63,19 +63,26 @@ export function createSupabaseAdminClient() {
   });
 }
 
-export async function upsertWorkspaceChannelConfig(supabase, workspaceId, columnName, channelId) {
-  const payload = {
-    workspace_id: workspaceId,
-    [columnName]: channelId
-  };
-
+export async function upsertWorkspaceConfig(supabase, workspaceId, values) {
   return supabase
     .from("config")
-    .upsert(payload, {
-      onConflict: "workspace_id"
-    })
+    .upsert(
+      {
+        workspace_id: workspaceId,
+        ...values
+      },
+      {
+        onConflict: "workspace_id"
+      }
+    )
     .select()
     .single();
+}
+
+export async function upsertWorkspaceChannelConfig(supabase, workspaceId, columnName, channelId) {
+  return upsertWorkspaceConfig(supabase, workspaceId, {
+    [columnName]: channelId
+  });
 }
 
 export function formatSlackCodeBlock(label, data) {
@@ -89,6 +96,15 @@ export function formatCurrency(amount) {
     currency: "USD",
     minimumFractionDigits: 2,
     maximumFractionDigits: 2
+  }).format(amount);
+}
+
+function formatLeaderboardCurrency(amount) {
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0
   }).format(amount);
 }
 
@@ -121,7 +137,7 @@ export function parseSaleCommandText(text) {
   };
 }
 
-export async function postSlackMessage(channel, text) {
+async function callSlackApi(method, body) {
   const botToken = process.env.SLACK_BOT_TOKEN;
 
   if (!botToken) {
@@ -130,16 +146,13 @@ export async function postSlackMessage(channel, text) {
     };
   }
 
-  const response = await fetch("https://slack.com/api/chat.postMessage", {
+  const response = await fetch(`https://slack.com/api/${method}`, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${botToken}`,
       "Content-Type": "application/json; charset=utf-8"
     },
-    body: JSON.stringify({
-      channel,
-      text
-    })
+    body: JSON.stringify(body)
   });
 
   const result = await response.json();
@@ -151,7 +164,92 @@ export async function postSlackMessage(channel, text) {
   }
 
   return {
+    error: null,
+    data: result
+  };
+}
+
+export async function postSlackMessage(channel, text) {
+  const result = await callSlackApi("chat.postMessage", {
+    channel,
+    text
+  });
+
+  if (result.error) {
+    return {
+      error: result.error
+    };
+  }
+
+  return {
+    error: null,
+    ts: result.data.ts
+  };
+}
+
+export async function updateSlackMessage(channel, ts, text) {
+  const result = await callSlackApi("chat.update", {
+    channel,
+    ts,
+    text
+  });
+
+  if (result.error) {
+    return {
+      error: result.error
+    };
+  }
+
+  return {
     error: null
+  };
+}
+
+export async function buildAllTimeLeaderboardText(supabase, workspaceId) {
+  const { data, error } = await supabase
+    .from("leaderboard_all_time")
+    .select("user_id, sale_count, total_annual_premium")
+    .eq("workspace_id", workspaceId)
+    .order("total_annual_premium", { ascending: false })
+    .order("sale_count", { ascending: false });
+
+  if (error) {
+    return {
+      error: error.message
+    };
+  }
+
+  if (!data || data.length === 0) {
+    return {
+      error: null,
+      text: "Part 1 of 1\nNo sales recorded yet."
+    };
+  }
+
+  const partSize = 20;
+  const parts = [];
+
+  for (let index = 0; index < data.length; index += partSize) {
+    parts.push(data.slice(index, index + partSize));
+  }
+
+  const text = parts
+    .map((part, partIndex) => {
+      const lines = [`Part ${partIndex + 1} of ${parts.length}`];
+
+      for (const row of part) {
+        lines.push(
+          `<@${row.user_id}> - ${row.sale_count} sales - ${formatLeaderboardCurrency(row.total_annual_premium)}`
+        );
+      }
+
+      return lines.join("\n");
+    })
+    .join("\n\n");
+
+  return {
+    error: null,
+    text
   };
 }
 
@@ -237,8 +335,3 @@ export async function POST(request) {
 
   return handler(payload);
 }
-
-
-
-
-

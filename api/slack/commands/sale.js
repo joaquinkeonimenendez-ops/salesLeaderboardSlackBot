@@ -1,9 +1,11 @@
 import {
+  buildAllTimeLeaderboardText,
   createSupabaseAdminClient,
   formatCurrency,
   inChannelResponse,
   parseSaleCommandText,
-  postSlackMessage
+  postSlackMessage,
+  updateSlackMessage
 } from "../commands.js";
 
 export async function handleSaleCommand(payload) {
@@ -25,7 +27,7 @@ export async function handleSaleCommand(payload) {
 
   const { data: configRow, error: configError } = await supabase
     .from("config")
-    .select("leaderboard_channel_id, sales_channel_id, updates_channel_id")
+    .select("leaderboard_channel_id, leaderboard_message_ts, sales_channel_id, updates_channel_id")
     .eq("workspace_id", payload.workspaceId)
     .maybeSingle();
 
@@ -52,6 +54,7 @@ export async function handleSaleCommand(payload) {
   const responseLines = [`Sale recorded with id ${saleRow.id}.`];
   const salesChannelId = configRow?.sales_channel_id;
   const leaderboardChannelId = configRow?.leaderboard_channel_id;
+  const leaderboardMessageTs = configRow?.leaderboard_message_ts;
   const updatesChannelId = configRow?.updates_channel_id;
 
   const { data: existingLeaderboardRow, error: leaderboardFetchError } = await supabase
@@ -101,6 +104,24 @@ export async function handleSaleCommand(payload) {
 
   if (!leaderboardChannelId) {
     responseLines.push("Leaderboard channel not set");
+  } else if (!leaderboardMessageTs) {
+    responseLines.push("Leaderboard message not set");
+  } else {
+    const leaderboard = await buildAllTimeLeaderboardText(supabase, payload.workspaceId);
+
+    if (leaderboard.error) {
+      responseLines.push(`Failed to build leaderboard message.\n${leaderboard.error}`);
+    } else {
+      const { error: leaderboardUpdateError } = await updateSlackMessage(
+        leaderboardChannelId,
+        leaderboardMessageTs,
+        leaderboard.text
+      );
+
+      if (leaderboardUpdateError) {
+        responseLines.push(`Failed to refresh leaderboard message.\n${leaderboardUpdateError}`);
+      }
+    }
   }
 
   if (!updatesChannelId) {
