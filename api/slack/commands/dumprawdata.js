@@ -2,7 +2,7 @@ import { formatSlackCodeBlock, ephemeralResponse, createSupabaseAdminClient, isA
 
 export async function handleDumpRawDataCommand(payload) {
   if (!isAdminUser(payload?.userId)) {
-    return ephemeralResponse("Unauthorized");
+    return ephemeralResponse("Unauthorized slack user - see environment variables");
   }
 
   const supabase = createSupabaseAdminClient();

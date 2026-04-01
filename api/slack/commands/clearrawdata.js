@@ -2,7 +2,7 @@ import { ephemeralResponse, createSupabaseAdminClient, isAdminUser } from "../co
 
 export async function handleClearRawDataCommand(payload) {
   if (!isAdminUser(payload?.userId)) {
-    return ephemeralResponse("Unauthorized");
+    return ephemeralResponse("Unauthorized slack user - see environment variables");
   }
 
   const supabase = createSupabaseAdminClient();
