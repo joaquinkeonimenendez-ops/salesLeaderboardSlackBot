@@ -25,7 +25,7 @@ export async function handleSaleCommand(payload) {
 
   const { data: configRow, error: configError } = await supabase
     .from("config")
-    .select("leaderboard_channel_id, sales_channel_id")
+    .select("leaderboard_channel_id, sales_channel_id, updates_channel_id")
     .eq("workspace_id", payload.workspaceId)
     .maybeSingle();
 
@@ -52,6 +52,7 @@ export async function handleSaleCommand(payload) {
   const responseLines = [];
   const salesChannelId = configRow?.sales_channel_id;
   const leaderboardChannelId = configRow?.leaderboard_channel_id;
+  const updatesChannelId = configRow?.updates_channel_id;
 
   if (!salesChannelId) {
     responseLines.push("Sales channel not set");
@@ -68,11 +69,16 @@ export async function handleSaleCommand(payload) {
     responseLines.push("Leaderboard channel not set");
   }
 
+  if (!updatesChannelId) {
+    responseLines.push("Updates channel not set");
+  }
+
   if (responseLines.length === 0) {
     responseLines.push(`Sale recorded with id ${saleRow.id}.`);
   }
 
   return inChannelResponse(responseLines.join("\n"));
 }
+
 
 
