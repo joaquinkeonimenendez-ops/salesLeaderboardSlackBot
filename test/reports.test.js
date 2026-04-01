@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
-  buildAllTimeLeaderboardParts,
+  buildMonthToDateLeaderboardParts,
   buildMonthlySalesReportParts,
   buildWeeklySalesReportParts
 } from "../api/slack/commands.js";
@@ -35,43 +35,57 @@ test("buildMonthlySalesReportParts spans the previous calendar month across DST"
   assert.deepEqual(result.parts, [":calendar: MONTHLY RESULTS\nMar 1, 2026 - Mar 31, 2026\nPart 1 of 1\nNo sales recorded yet."]);
 });
 
-test("buildAllTimeLeaderboardParts orders rows and splits long leaderboards into parts", async () => {
+test("buildMonthToDateLeaderboardParts queries sales_data and splits long leaderboards into parts", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-04-15T18:00:00.000Z") });
+
   const rows = Array.from({ length: 21 }, (_, index) => ({
     user_id: `U${String(index + 1).padStart(3, "0")}`,
-    sale_count: 21 - index,
-    total_annual_premium: 100000 - index
+    annual_premium: 100000 - index,
+    timestamp: "2026-04-10T00:00:00.000Z"
   }));
+
+  const state = {
+    workspaceId: null,
+    gteValue: null,
+    ltValue: null,
+    selectedColumns: null
+  };
+
+  const builder = {
+    select(columns) {
+      state.selectedColumns = columns;
+      return builder;
+    },
+    eq(column, value) {
+      assert.equal(column, "workspace_id");
+      state.workspaceId = value;
+      return builder;
+    },
+    gte(_column, value) {
+      state.gteValue = value;
+      return builder;
+    },
+    lt(_column, value) {
+      state.ltValue = value;
+      return Promise.resolve({ data: rows, error: null });
+    }
+  };
 
   const supabase = {
     from(tableName) {
-      assert.equal(tableName, "leaderboard_all_time");
-
-      const builder = {
-        select(columns) {
-          assert.equal(columns, "user_id, sale_count, total_annual_premium");
-          return builder;
-        },
-        eq(column, value) {
-          assert.equal(column, "workspace_id");
-          assert.equal(value, "T123");
-          return builder;
-        },
-        order() {
-          return builder;
-        },
-        then(resolve, reject) {
-          return Promise.resolve({ data: rows, error: null }).then(resolve, reject);
-        }
-      };
-
+      assert.equal(tableName, "sales_data");
       return builder;
     }
   };
 
-  const result = await buildAllTimeLeaderboardParts(supabase, "T123");
+  const result = await buildMonthToDateLeaderboardParts(supabase, "T123");
 
   assert.equal(result.error, null);
+  assert.equal(state.workspaceId, "T123");
+  assert.equal(state.selectedColumns, "user_id, annual_premium, timestamp");
+  assert.equal(state.gteValue, "2026-04-01T07:00:00.000Z");
+  assert.equal(state.ltValue, "2026-05-01T07:00:00.000Z");
   assert.equal(result.parts.length, 2);
-  assert.match(result.parts[0], /^\*All time leaderboard\*\n\nPart 1 of 2\n🥇 <@U001>/u);
+  assert.match(result.parts[0], /^\*Month-to-date leaderboard\*\nApr 1, 2026 - Apr 15, 2026\nPart 1 of 2\n🥇 <@U001>/u);
   assert.match(result.parts[1], /^Part 2 of 2\n21\. <@U021>/u);
 });

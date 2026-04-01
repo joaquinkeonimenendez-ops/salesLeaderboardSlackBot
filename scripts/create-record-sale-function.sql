@@ -27,6 +27,7 @@ begin
   )
   returning id::text into inserted_sale_id;
 
+  /*
   insert into leaderboard_all_time (
     workspace_id,
     user_id,
@@ -47,6 +48,7 @@ begin
     total_annual_premium = leaderboard_all_time.total_annual_premium + excluded.total_annual_premium,
     sale_count = leaderboard_all_time.sale_count + 1,
     updated_at = now();
+  */
 
   return query select inserted_sale_id;
 end;

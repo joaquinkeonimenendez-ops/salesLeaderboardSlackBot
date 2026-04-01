@@ -11,7 +11,7 @@ import { handleSetUpdatesCommand } from "./commands/setupdates.js";
 import { handleWeeklyUpdateCommand } from "./commands/weeklyupdate.js";
 
 const helpText =
-  "*Supported commands:*\n*/sale* product, company, annual premium\n*/setleaderboard* - Sets the leaderboard channel\n*/setsales* - Sets the sales channel\n*/setupdates* - Sets the weekly/monthly updates channel\n*/clearsalesdata* - Clears sales and leaderboard data for this workspace (admin only)\n*/help* - Display a list of supported commands";
+  "*Supported commands:*\n*/sale* product, company, annual premium\n*/setleaderboard* - Sets the month-to-date leaderboard channel\n*/setsales* - Sets the sales channel\n*/setupdates* - Sets the weekly/monthly updates channel\n*/clearsalesdata* - Clears sales data for this workspace (admin only)\n*/help* - Display a list of supported commands";
 
 const commandHandlers = {
   "/help": handleHelpCommand,
@@ -503,6 +503,47 @@ function buildReportParts(titlePrefix, rows, startParts, endParts) {
   });
 }
 
+export async function buildMonthToDateLeaderboardParts(supabase, workspaceId) {
+  const currentParts = getBusinessDateParts(new Date());
+  const startParts = {
+    year: currentParts.year,
+    month: currentParts.month,
+    day: 1
+  };
+  const nextMonthParts = currentParts.month === 12
+    ? { year: currentParts.year + 1, month: 1, day: 1 }
+    : { year: currentParts.year, month: currentParts.month + 1, day: 1 };
+  const startUtc = getUtcDateForBusinessMidnight(startParts);
+  const endExclusiveUtc = getUtcDateForBusinessMidnight(nextMonthParts);
+  const { data, error } = await supabase
+    .from("sales_data")
+    .select("user_id, annual_premium, timestamp")
+    .eq("workspace_id", workspaceId)
+    .gte("timestamp", startUtc.toISOString())
+    .lt("timestamp", endExclusiveUtc.toISOString());
+
+  if (error) {
+    return {
+      error: error.message
+    };
+  }
+
+  if (!data || data.length === 0) {
+    return {
+      error: null,
+      parts: [`*Month-to-date leaderboard*\n${formatReportDate(startParts)} - ${formatReportDate(currentParts)}\nPart 1 of 1\nNo sales recorded yet.`]
+    };
+  }
+
+  return {
+    error: null,
+    parts: buildReportParts("MONTH-TO-DATE LEADERBOARD", data, startParts, currentParts).map((partText, index) =>
+      index === 0 ? partText.replace(":calendar: MONTH-TO-DATE LEADERBOARD", "*Month-to-date leaderboard*") : partText
+    )
+  };
+}
+
+/*
 export async function buildAllTimeLeaderboardParts(supabase, workspaceId) {
   const { data, error } = await supabase
     .from("leaderboard_all_time")
@@ -553,6 +594,7 @@ export async function buildAllTimeLeaderboardParts(supabase, workspaceId) {
     parts
   };
 }
+*/
 
 async function postLeaderboardParts(channelId, parts) {
   const messageTsList = [];
@@ -605,7 +647,7 @@ export async function rebuildLeaderboardProjection(
   previousChannelId = null,
   previousMessageTsList = []
 ) {
-  const leaderboard = await buildAllTimeLeaderboardParts(supabase, workspaceId);
+  const leaderboard = await buildMonthToDateLeaderboardParts(supabase, workspaceId);
 
   if (leaderboard.error) {
     return {
@@ -683,7 +725,7 @@ export async function syncLeaderboardProjection(supabase, workspaceId, leaderboa
     return rebuildLeaderboardProjection(supabase, workspaceId, leaderboardChannelId);
   }
 
-  const leaderboard = await buildAllTimeLeaderboardParts(supabase, workspaceId);
+  const leaderboard = await buildMonthToDateLeaderboardParts(supabase, workspaceId);
 
   if (leaderboard.error) {
     return {

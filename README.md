@@ -13,14 +13,16 @@ Weekly and monthly updates are also triggered by separate cron endpoints that us
 **DATA STORAGE**: 
 I'm choosing to use supabase for storing logged data because its reliable and I want zero upkeep costs for the us/client.
 
+**DATABASE SETUP:**
+Run `scripts/schema.sql` in the Supabase SQL editor before deploying the bot. That file creates the tables, indexes, constraints, and `record_sale` function the app expects.
+
 **DATA STRUCTURE:**
 I want the database structure to be really straight forward I'm only including a configuration table, sales_data table that stores /sale arguments the user_id who ran the command, and the timestamp the command was run
 
 1. configuration with columns workspace_id leaderboard_channel_id sales_channel_id leaderboard_message_ts_list updates_channel_id
 2. sales_data with id workspace_id user_id timestamp product company annual_premium
-3. leaderboard_all_time table with columns workspace_id, user_id, total_annual_premium, sale_count, and updated_at
 
-This is so we don't have to recalculate all time leaderboard every time which could get annoying / slow to download the entirety of sales_data at a certain point.
+The live leaderboard is month-to-date and is built directly from `sales_data`, so it resets automatically at the start of each new month in LA time.
 
 Weekly and monthly should be fine since SQL requests will be bound by timestamp, thus select requests will never get super large since we're never downloading the entire table.
 
@@ -28,7 +30,7 @@ workspace_id should be the primary key for the configuration table
 id should be the primary key for the sales_data table
 \* The reason I had to make it a list is because we're going to be splitting up the leaderboard into multiple different messages because I don't want to hit the message character limit. This is really annoying because it complicates the database structure, but I want this bot to work into the future no matter how large their team gets. 
 
-create-record-sale-function SQL function is to prevent the off chance of half saves - one SQL command works one doesn't in our sale function
+The combined schema file also includes the `record_sale` SQL function so setup is one step instead of multiple manual SQL runs.
 
 **ENVIRONMENT VARIABLES:** May need to be updated in vercel if slack project/workspace, database, or slack signing secret changes for whatever reason
 
@@ -41,10 +43,10 @@ ADMIN_USER_IDS=slack user IDs of people allowed to use clearsalesdata and the se
 
 **SUPPORTED COMMANDS:**
 **/sale** product, company, annual premium  
-**/setleaderboard** - Sets the leaderboard channel  
+**/setleaderboard** - Sets the month-to-date leaderboard channel  
 **/setsales** - Sets the daily sales channel 
 **/setupdates** - Sets the weekly/monthly updates channel
-**/clearsalesdata** - resets the sales_data table and the leaderboard_all_time table if you are an authorized user
+**/clearsalesdata** - resets the sales_data table if you are an authorized user
 **/help** - Display a list of supported commands
 
 **/weeklyupdate** - Runs the weeklyupdate. No need to manually run this command, a CRON job should hit the cron version of the endpoint automatically

@@ -21,6 +21,12 @@ export async function handleClearSalesDataCommandWithDependencies(payload, depen
     return ephemeralResponse("Supabase is not configured. Add SUPABASE_URL and SUPABASE_SECRET_KEY in Vercel.");
   }
 
+  const { error: salesDeleteError, count: salesDeletedCount } = await supabase
+    .from("sales_data")
+    .delete({ count: "exact" })
+    .eq("workspace_id", payload.workspaceId);
+
+  /*
   const [
     { error: salesDeleteError, count: salesDeletedCount },
     { error: leaderboardDeleteError, count: leaderboardDeletedCount }
@@ -28,19 +34,13 @@ export async function handleClearSalesDataCommandWithDependencies(payload, depen
     supabase.from("sales_data").delete({ count: "exact" }).eq("workspace_id", payload.workspaceId),
     supabase.from("leaderboard_all_time").delete({ count: "exact" }).eq("workspace_id", payload.workspaceId)
   ]);
+  */
 
-  if (salesDeleteError || leaderboardDeleteError) {
-    const errorText = [
-      salesDeleteError ? `sales_data: ${salesDeleteError.message}` : null,
-      leaderboardDeleteError ? `leaderboard_all_time: ${leaderboardDeleteError.message}` : null
-    ]
-      .filter(Boolean)
-      .join("\n");
-
-    return ephemeralResponse(`Failed to clear sales data.\n${errorText}`);
+  if (salesDeleteError) {
+    return ephemeralResponse(`Failed to clear sales data.\nsales_data: ${salesDeleteError.message}`);
   }
 
   return ephemeralResponse(
-    `Sales data cleared for workspace ${payload.workspaceId}.\nsales_data rows deleted: ${salesDeletedCount ?? 0}\nleaderboard_all_time rows deleted: ${leaderboardDeletedCount ?? 0}`
+    `Sales data cleared for workspace ${payload.workspaceId}.\nsales_data rows deleted: ${salesDeletedCount ?? 0}`
   );
 }

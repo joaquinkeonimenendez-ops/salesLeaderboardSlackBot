@@ -53,7 +53,7 @@ export async function handleSetLeaderboardCommand(payload) {
     return ephemeralResponse(rebuildResult.error);
   }
 
-  const responseLines = [`Leaderboard channel set to <#${payload.channelId}> for workspace ${payload.workspaceId}.`];
+  const responseLines = [`Month-to-date leaderboard channel set to <#${payload.channelId}> for workspace ${payload.workspaceId}.`];
 
   for (const warning of rebuildResult.warnings ?? []) {
     responseLines.push(warning);

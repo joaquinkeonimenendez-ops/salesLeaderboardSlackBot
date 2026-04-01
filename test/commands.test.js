@@ -165,6 +165,7 @@ test("verifySlackChannelAccess returns a clear error when posting fails", async 
 
 test("processSaleCommand records a sale, posts announcement, and syncs leaderboard", async (t) => {
   process.env.SLACK_BOT_TOKEN = "xoxb-test";
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-04-15T18:00:00.000Z") });
 
   const fetchCalls = [];
   t.mock.method(globalThis, "fetch", async (url, init) => {
@@ -178,6 +179,8 @@ test("processSaleCommand records a sale, posts announcement, and syncs leaderboa
   const state = {
     configSelect: null,
     leaderboardSelect: null,
+    leaderboardGte: null,
+    leaderboardLt: null,
     rpcArgs: null
   };
 
@@ -214,14 +217,16 @@ test("processSaleCommand records a sale, posts announcement, and syncs leaderboa
       assert.equal(value, "T123");
       return leaderboardBuilder;
     },
-    order() {
+    gte(_column, value) {
+      state.leaderboardGte = value;
       return leaderboardBuilder;
     },
-    then(resolve, reject) {
+    lt(_column, value) {
+      state.leaderboardLt = value;
       return Promise.resolve({
-        data: [{ user_id: "U123", sale_count: 4, total_annual_premium: 42000 }],
+        data: [{ user_id: "U123", annual_premium: 42000, timestamp: "2026-04-02T00:00:00.000Z" }],
         error: null
-      }).then(resolve, reject);
+      });
     }
   };
 
@@ -231,7 +236,7 @@ test("processSaleCommand records a sale, posts announcement, and syncs leaderboa
         return configBuilder;
       }
 
-      if (tableName === "leaderboard_all_time") {
+      if (tableName === "sales_data") {
         return leaderboardBuilder;
       }
 
@@ -260,6 +265,9 @@ test("processSaleCommand records a sale, posts announcement, and syncs leaderboa
   });
 
   assert.equal(state.configSelect, "leaderboard_channel_id, leaderboard_message_ts_list, sales_channel_id, updates_channel_id");
+  assert.equal(state.leaderboardSelect, "user_id, annual_premium, timestamp");
+  assert.equal(state.leaderboardGte, "2026-04-01T07:00:00.000Z");
+  assert.equal(state.leaderboardLt, "2026-05-01T07:00:00.000Z");
   assert.deepEqual(state.rpcArgs, {
     input_workspace_id: "T123",
     input_user_id: "U123",
@@ -303,7 +311,7 @@ test("processSaleCommand reports missing workspace configuration instead of thro
   assert.equal(result, "Failed to load workspace config.\nconfig exploded");
 });
 
-test("handleClearSalesDataCommand deletes both workspace datasets", async () => {
+test("handleClearSalesDataCommand deletes workspace sales data", async () => {
   process.env.ADMIN_USER_IDS = "UADMIN";
 
   const deletedTables = [];
@@ -319,7 +327,7 @@ test("handleClearSalesDataCommand deletes both workspace datasets", async () => 
               deletedTables.push(tableName);
               return Promise.resolve({
                 error: null,
-                count: tableName === "sales_data" ? 7 : 3
+                count: 7
               });
             }
           };
@@ -336,10 +344,9 @@ test("handleClearSalesDataCommand deletes both workspace datasets", async () => 
   });
   const payload = await response.json();
 
-  assert.deepEqual(deletedTables.sort(), ["leaderboard_all_time", "sales_data"]);
+  assert.deepEqual(deletedTables, ["sales_data"]);
   assert.equal(payload.response_type, "ephemeral");
   assert.match(payload.text, /sales_data rows deleted: 7/);
-  assert.match(payload.text, /leaderboard_all_time rows deleted: 3/);
 });
 
 test("processSaleCommand still reports missing Supabase configuration by default", async () => {
