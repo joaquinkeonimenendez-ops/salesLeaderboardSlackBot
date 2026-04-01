@@ -6,7 +6,8 @@ import {
   POST,
   getHelpText,
   normalizeLeaderboardMessageTsList,
-  parseSaleCommandText
+  parseSaleCommandText,
+  verifySlackChannelAccess
 } from "../api/slack/commands.js";
 import {
   handleClearSalesDataCommand,
@@ -14,6 +15,8 @@ import {
 } from "../api/slack/commands/clearsalesdata.js";
 import { handleMonthlyUpdateCommand, runMonthlyUpdateForWorkspace } from "../api/slack/commands/monthlyupdate.js";
 import { processSaleCommand, processSaleCommandWithDependencies } from "../api/slack/commands/sale.js";
+import { handleSetSalesCommandWithDependencies } from "../api/slack/commands/setsales.js";
+import { handleSetUpdatesCommandWithDependencies } from "../api/slack/commands/setupdates.js";
 import { handleWeeklyUpdateCommand, runWeeklyUpdateForWorkspace } from "../api/slack/commands/weeklyupdate.js";
 import { buildSignedSlackRequest, buildSlackBody } from "../test-support/helpers.js";
 
@@ -119,6 +122,45 @@ test("POST routes a verified /help slash command", async (t) => {
     response_type: "ephemeral",
     text: getHelpText()
   });
+});
+
+test("verifySlackChannelAccess posts and deletes a temporary verification message", async (t) => {
+  process.env.SLACK_BOT_TOKEN = "xoxb-test";
+
+  const fetchCalls = [];
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    fetchCalls.push({ url, init });
+    const requestBody = JSON.parse(init.body);
+    const responsePayload = requestBody.ts ? { ok: true } : { ok: true, ts: "456.789" };
+
+    return new Response(JSON.stringify(responsePayload), {
+      status: 200,
+      headers: { "content-type": "application/json" }
+    });
+  });
+
+  const result = await verifySlackChannelAccess("C123", "sales channel setup");
+
+  assert.equal(result.error, null);
+  assert.equal(fetchCalls.length, 2);
+  assert.equal(fetchCalls[0].url, "https://slack.com/api/chat.postMessage");
+  assert.equal(fetchCalls[1].url, "https://slack.com/api/chat.delete");
+});
+
+test("verifySlackChannelAccess returns a clear error when posting fails", async (t) => {
+  process.env.SLACK_BOT_TOKEN = "xoxb-test";
+
+  t.mock.method(globalThis, "fetch", async () => new Response(JSON.stringify({
+    ok: false,
+    error: "not_in_channel"
+  }), {
+    status: 200,
+    headers: { "content-type": "application/json" }
+  }));
+
+  const result = await verifySlackChannelAccess("C123", "sales channel setup");
+
+  assert.equal(result.error, "Failed to verify bot access to <#C123>.\nnot_in_channel");
 });
 
 test("processSaleCommand records a sale, posts announcement, and syncs leaderboard", async (t) => {
@@ -325,6 +367,100 @@ test("handleClearSalesDataCommand rejects unauthorized users before any database
   assert.equal(payload.text, "Unauthorized slack user - see environment variables");
 });
 
+test("handleSetSalesCommand verifies channel access before saving config", async (t) => {
+  process.env.ADMIN_USER_IDS = "UADMIN";
+  process.env.SLACK_BOT_TOKEN = "xoxb-test";
+
+  const fetchCalls = [];
+  t.mock.method(globalThis, "fetch", async (_url, init) => {
+    fetchCalls.push(JSON.parse(init.body));
+    const requestBody = JSON.parse(init.body);
+    const responsePayload = requestBody.ts ? { ok: true } : { ok: true, ts: "111.222" };
+
+    return new Response(JSON.stringify(responsePayload), {
+      status: 200,
+      headers: { "content-type": "application/json" }
+    });
+  });
+
+  const upserts = [];
+  const supabase = {
+    from(tableName) {
+      assert.equal(tableName, "config");
+      return {
+        upsert(values, options) {
+          upserts.push({ values, options });
+          return {
+            select() {
+              return this;
+            },
+            single() {
+              return Promise.resolve({
+                data: values,
+                error: null
+              });
+            }
+          };
+        }
+      };
+    }
+  };
+
+  const response = await handleSetSalesCommandWithDependencies({
+    userId: "UADMIN",
+    workspaceId: "T123",
+    channelId: "C-SALES"
+  }, {
+    supabase
+  });
+  const payload = await response.json();
+
+  assert.equal(fetchCalls.length, 2);
+  assert.deepEqual(upserts, [{
+    values: {
+      workspace_id: "T123",
+      sales_channel_id: "C-SALES"
+    },
+    options: {
+      onConflict: "workspace_id"
+    }
+  }]);
+  assert.equal(payload.text, "Sales channel set to <#C-SALES> for workspace T123.");
+});
+
+test("handleSetUpdatesCommand returns the channel access error and skips config writes", async (t) => {
+  process.env.ADMIN_USER_IDS = "UADMIN";
+  process.env.SLACK_BOT_TOKEN = "xoxb-test";
+
+  t.mock.method(globalThis, "fetch", async () => new Response(JSON.stringify({
+    ok: false,
+    error: "channel_not_found"
+  }), {
+    status: 200,
+    headers: { "content-type": "application/json" }
+  }));
+
+  let upsertCalled = false;
+  const supabase = {
+    from() {
+      upsertCalled = true;
+      throw new Error("upsert should not run when verification fails");
+    }
+  };
+
+  const response = await handleSetUpdatesCommandWithDependencies({
+    userId: "UADMIN",
+    workspaceId: "T123",
+    channelId: "C-UPDATES"
+  }, {
+    supabase
+  });
+  const payload = await response.json();
+
+  assert.equal(upsertCalled, false);
+  assert.equal(payload.text, "Failed to verify bot access to <#C-UPDATES>.\nchannel_not_found");
+});
+
 test("runWeeklyUpdateForWorkspace posts each report part to Slack", async (t) => {
   process.env.SLACK_BOT_TOKEN = "xoxb-test";
 
@@ -397,7 +533,7 @@ test("runWeeklyUpdateForWorkspace posts each report part to Slack", async (t) =>
   assert.equal(fetchCalls.length, 1);
   const body = JSON.parse(fetchCalls[0].init.body);
   assert.equal(body.channel, "C-UPDATES");
-  assert.match(body.text, /Weekly Sales Report/);
+  assert.match(body.text, /:calendar: WEEKLY RESULTS/);
 });
 
 test("runMonthlyUpdateForWorkspace reports a missing updates channel cleanly", async () => {

@@ -278,6 +278,29 @@ export async function deleteSlackMessage(channel, ts) {
   };
 }
 
+export async function verifySlackChannelAccess(channel, purpose) {
+  const probeText = `Slack bot channel access check for ${purpose}. This message will be removed immediately.`;
+  const { error: postError, ts } = await postSlackMessage(channel, probeText);
+
+  if (postError) {
+    return {
+      error: `Failed to verify bot access to <#${channel}>.\n${postError}`
+    };
+  }
+
+  const { error: deleteError } = await deleteSlackMessage(channel, ts);
+
+  if (deleteError) {
+    return {
+      error: `Bot can post to <#${channel}>, but failed to remove the temporary verification message.\n${deleteError}`
+    };
+  }
+
+  return {
+    error: null
+  };
+}
+
 export async function postSlackDelayedResponse(responseUrl, text, responseType = "ephemeral") {
   if (!responseUrl) {
     return {
@@ -427,7 +450,7 @@ function formatReportDate(parts) {
 }
 
 function buildReportParts(titlePrefix, rows, startParts, endParts) {
-  const title = `*${titlePrefix}* ${formatReportDate(startParts)} - ${formatReportDate(endParts)}`;
+  const title = `:calendar: ${titlePrefix}\n${formatReportDate(startParts)} - ${formatReportDate(endParts)}`;
 
   if (rows.length === 0) {
     return [`${title}\nPart 1 of 1\nNo sales recorded yet.`];
@@ -497,7 +520,7 @@ export async function buildAllTimeLeaderboardParts(supabase, workspaceId) {
   if (!data || data.length === 0) {
     return {
       error: null,
-      parts: ["*All time leaderboard*\nPart 1 of 1\nNo sales recorded yet."]
+      parts: ["*All time leaderboard*\n\nPart 1 of 1\nNo sales recorded yet."]
     };
   }
 
@@ -510,7 +533,7 @@ export async function buildAllTimeLeaderboardParts(supabase, workspaceId) {
 
   const parts = rowGroups.map((part, partIndex) => {
     const lines = partIndex === 0
-      ? ["*All time leaderboard*", `Part ${partIndex + 1} of ${rowGroups.length}`]
+      ? ["*All time leaderboard*", "", `Part ${partIndex + 1} of ${rowGroups.length}`]
       : [`Part ${partIndex + 1} of ${rowGroups.length}`];
 
     for (const [rowIndex, row] of part.entries()) {
@@ -805,7 +828,7 @@ export async function buildWeeklySalesReportParts(supabase, workspaceId) {
 
   return {
     error: null,
-    parts: buildReportParts("Weekly Sales Report", data ?? [], startParts, endParts)
+    parts: buildReportParts("WEEKLY RESULTS", data ?? [], startParts, endParts)
   };
 }
 
@@ -842,7 +865,7 @@ export async function buildMonthlySalesReportParts(supabase, workspaceId) {
 
   return {
     error: null,
-    parts: buildReportParts("Monthly Sales Report", data ?? [], startParts, endParts)
+    parts: buildReportParts("MONTHLY RESULTS", data ?? [], startParts, endParts)
   };
 }
 

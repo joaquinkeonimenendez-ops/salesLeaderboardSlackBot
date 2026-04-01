@@ -19,7 +19,7 @@ test("buildWeeklySalesReportParts queries the previous business week in Los Ange
   assert.equal(state.selectedColumns, "user_id, annual_premium, timestamp");
   assert.equal(state.gteValue, "2026-03-22T07:00:00.000Z");
   assert.equal(state.ltValue, "2026-03-29T07:00:00.000Z");
-  assert.deepEqual(result.parts, ["*Weekly Sales Report* Mar 22, 2026 - Mar 28, 2026\nPart 1 of 1\nNo sales recorded yet."]);
+  assert.deepEqual(result.parts, [":calendar: WEEKLY RESULTS\nMar 22, 2026 - Mar 28, 2026\nPart 1 of 1\nNo sales recorded yet."]);
 });
 
 test("buildMonthlySalesReportParts spans the previous calendar month across DST", async (t) => {
@@ -32,7 +32,7 @@ test("buildMonthlySalesReportParts spans the previous calendar month across DST"
   assert.equal(state.workspaceId, "T123");
   assert.equal(state.gteValue, "2026-03-01T08:00:00.000Z");
   assert.equal(state.ltValue, "2026-04-01T07:00:00.000Z");
-  assert.deepEqual(result.parts, ["*Monthly Sales Report* Mar 1, 2026 - Mar 31, 2026\nPart 1 of 1\nNo sales recorded yet."]);
+  assert.deepEqual(result.parts, [":calendar: MONTHLY RESULTS\nMar 1, 2026 - Mar 31, 2026\nPart 1 of 1\nNo sales recorded yet."]);
 });
 
 test("buildAllTimeLeaderboardParts orders rows and splits long leaderboards into parts", async () => {
@@ -72,6 +72,6 @@ test("buildAllTimeLeaderboardParts orders rows and splits long leaderboards into
 
   assert.equal(result.error, null);
   assert.equal(result.parts.length, 2);
-  assert.match(result.parts[0], /^\*All time leaderboard\*\nPart 1 of 2\n🥇 <@U001>/u);
+  assert.match(result.parts[0], /^\*All time leaderboard\*\n\nPart 1 of 2\n🥇 <@U001>/u);
   assert.match(result.parts[1], /^Part 2 of 2\n21\. <@U021>/u);
 });
