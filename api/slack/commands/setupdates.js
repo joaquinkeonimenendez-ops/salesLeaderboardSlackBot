@@ -1,10 +1,15 @@
 import {
   createSupabaseAdminClient,
   ephemeralResponse,
+  isAdminUser,
   upsertWorkspaceChannelConfig
 } from "../commands.js";
 
 export async function handleSetUpdatesCommand(payload) {
+  if (!isAdminUser(payload?.userId)) {
+    return ephemeralResponse("Unauthorized slack user - see environment variables");
+  }
+
   const supabase = createSupabaseAdminClient();
 
   if (!supabase) {

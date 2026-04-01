@@ -1,12 +1,17 @@
 import {
   createSupabaseAdminClient,
   ephemeralResponse,
+  isAdminUser,
   rebuildLeaderboardProjection,
   normalizeLeaderboardMessageTsList,
   upsertWorkspaceConfig
 } from "../commands.js";
 
 export async function handleSetLeaderboardCommand(payload) {
+  if (!isAdminUser(payload?.userId)) {
+    return ephemeralResponse("Unauthorized slack user - see environment variables");
+  }
+
   const supabase = createSupabaseAdminClient();
 
   if (!supabase) {

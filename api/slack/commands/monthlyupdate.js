@@ -2,6 +2,7 @@ import {
   buildMonthlySalesReportParts,
   createSupabaseAdminClient,
   ephemeralResponse,
+  isAdminUser,
   postSlackMessage
 } from "../commands.js";
 
@@ -77,6 +78,10 @@ export async function runMonthlyUpdateForWorkspace(supabase, workspaceId) {
 }
 
 export async function handleMonthlyUpdateCommand(payload) {
+  if (!isAdminUser(payload?.userId)) {
+    return ephemeralResponse("Unauthorized slack user - see environment variables");
+  }
+
   const supabase = createSupabaseAdminClient();
 
   if (!supabase) {

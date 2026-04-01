@@ -9,6 +9,7 @@
   },
   "license": "MIT",
   "dependencies": {
-    "@supabase/supabase-js": "^2.101.1"
+    "@supabase/supabase-js": "^2.101.1",
+    "@vercel/functions": "^2.2.13"
   }
 }

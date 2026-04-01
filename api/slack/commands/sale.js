@@ -8,21 +8,21 @@ import {
   syncLeaderboardProjection
 } from "../commands.js";
 
-export async function handleSaleCommand(payload) {
+export async function processSaleCommand(payload) {
   const supabase = createSupabaseAdminClient();
 
   if (!supabase) {
-    return ephemeralResponse("Supabase is not configured. Add SUPABASE_URL and SUPABASE_SECRET_KEY in Vercel.");
+    return "Supabase is not configured. Add SUPABASE_URL and SUPABASE_SECRET_KEY in Vercel.";
   }
 
   if (!payload.workspaceId || !payload.userId) {
-    return ephemeralResponse("Slack request did not include workspace or user information.");
+    return "Slack request did not include workspace or user information.";
   }
 
   const parsedSale = parseSaleCommandText(payload.text);
 
   if (parsedSale.error) {
-    return ephemeralResponse(parsedSale.error);
+    return parsedSale.error;
   }
 
   const { data: configRow, error: configError } = await supabase
@@ -32,7 +32,7 @@ export async function handleSaleCommand(payload) {
     .maybeSingle();
 
   if (configError) {
-    return ephemeralResponse(`Failed to load workspace config.\n${configError.message}`);
+    return `Failed to load workspace config.\n${configError.message}`;
   }
 
   const { data: saleRow, error: saleInsertError } = await supabase
@@ -48,7 +48,7 @@ export async function handleSaleCommand(payload) {
     .single();
 
   if (saleInsertError) {
-    return ephemeralResponse(`Failed to record sale.\n${saleInsertError.message}`);
+    return `Failed to record sale.\n${saleInsertError.message}`;
   }
 
   const responseLines = [`Sale recorded with id ${saleRow.id}.`];
@@ -101,6 +101,11 @@ export async function handleSaleCommand(payload) {
     responseLines.push("Updates channel not set");
   }
 
-  return ephemeralResponse(responseLines.join("\n"));
+  return responseLines.join("\n");
+}
+
+export async function handleSaleCommand(payload) {
+  const responseText = await processSaleCommand(payload);
+  return ephemeralResponse(responseText);
 }
 

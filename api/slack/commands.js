@@ -1,10 +1,11 @@
 import crypto from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
+import { waitUntil } from "@vercel/functions";
 import { handleClearRawDataCommand } from "./commands/clearrawdata.js";
 import { handleDumpRawDataCommand } from "./commands/dumprawdata.js";
 import { handleHelpCommand } from "./commands/help.js";
 import { handleMonthlyUpdateCommand } from "./commands/monthlyupdate.js";
-import { handleSaleCommand } from "./commands/sale.js";
+import { handleSaleCommand, processSaleCommand } from "./commands/sale.js";
 import { handleSetLeaderboardCommand } from "./commands/setleaderboard.js";
 import { handleSetSalesCommand } from "./commands/setsales.js";
 import { handleSetUpdatesCommand } from "./commands/setupdates.js";
@@ -271,6 +272,41 @@ export async function deleteSlackMessage(channel, ts) {
   if (result.error) {
     return {
       error: result.error
+    };
+  }
+
+  return {
+    error: null
+  };
+}
+
+export async function postSlackDelayedResponse(responseUrl, text, responseType = "ephemeral") {
+  if (!responseUrl) {
+    return {
+      error: "Slack response URL is missing."
+    };
+  }
+
+  try {
+    const response = await fetch(responseUrl, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json; charset=utf-8"
+      },
+      body: JSON.stringify({
+        response_type: responseType,
+        text
+      })
+    });
+
+    if (!response.ok) {
+      return {
+        error: `Slack delayed response failed with status ${response.status}`
+      };
+    }
+  } catch (error) {
+    return {
+      error: `Slack delayed response failed before a response was received: ${error.message}`
     };
   }
 
@@ -869,7 +905,8 @@ function parseSlashCommandPayload(rawBody) {
     workspaceId: formData.get("team_id"),
     channelId: formData.get("channel_id"),
     userId: formData.get("user_id"),
-    text: formData.get("text")
+    text: formData.get("text"),
+    responseUrl: formData.get("response_url")
   };
 }
 
@@ -890,6 +927,24 @@ export async function POST(request) {
 
   if (!handler) {
     return errorResponse(404, "Unknown command");
+  }
+
+  if (payload.command === "/sale" && payload.responseUrl) {
+    waitUntil(
+      (async () => {
+        try {
+          const resultText = await processSaleCommand(payload);
+          await postSlackDelayedResponse(payload.responseUrl, resultText);
+        } catch (error) {
+          await postSlackDelayedResponse(
+            payload.responseUrl,
+            `Failed to process sale.\n${error instanceof Error ? error.message : "Unknown error"}`
+          );
+        }
+      })()
+    );
+
+    return ephemeralResponse("Processing sale...");
   }
 
   return handler(payload);
