@@ -34,6 +34,21 @@ function formatSlackCodeBlock(label, data) {
   return `*${label}*\n\`\`\`${json}\`\`\``;
 }
 
+async function upsertWorkspaceChannelConfig(supabase, workspaceId, columnName, channelId) {
+  const payload = {
+    workspace_id: workspaceId,
+    [columnName]: channelId
+  };
+
+  return supabase
+    .from("config")
+    .upsert(payload, {
+      onConflict: "workspace_id"
+    })
+    .select()
+    .single();
+}
+
 export async function POST(request) {
   const signingSecret = process.env.SLACK_SIGNING_SECRET;
   const timestamp = request.headers.get("x-slack-request-timestamp");
@@ -79,6 +94,8 @@ export async function POST(request) {
 
   const formData = new URLSearchParams(rawBody);
   const command = formData.get("command");
+  const workspaceId = formData.get("team_id");
+  const channelId = formData.get("channel_id");
 
   if (command === "/help") {
     return Response.json({
@@ -95,16 +112,76 @@ export async function POST(request) {
   }
 
   if (command === "/setleaderboard") {
+    const supabase = createSupabaseAdminClient();
+
+    if (!supabase) {
+      return Response.json({
+        response_type: "in_channel",
+        text: "Supabase is not configured. Add SUPABASE_URL and SUPABASE_SECRET_KEY in Vercel."
+      });
+    }
+
+    if (!workspaceId || !channelId) {
+      return Response.json({
+        response_type: "in_channel",
+        text: "Slack request did not include workspace or channel information."
+      });
+    }
+
+    const { error } = await upsertWorkspaceChannelConfig(
+      supabase,
+      workspaceId,
+      "leaderboard_channel_id",
+      channelId
+    );
+
+    if (error) {
+      return Response.json({
+        response_type: "in_channel",
+        text: `Failed to set leaderboard channel.\n${error.message}`
+      });
+    }
+
     return Response.json({
       response_type: "in_channel",
-      text: "/setleaderboard recieved. Functionality for this command will be added soon."
+      text: `Leaderboard channel set to <#${channelId}> for workspace ${workspaceId}.`
     });
   }
 
   if (command === "/setsales") {
+    const supabase = createSupabaseAdminClient();
+
+    if (!supabase) {
+      return Response.json({
+        response_type: "in_channel",
+        text: "Supabase is not configured. Add SUPABASE_URL and SUPABASE_SECRET_KEY in Vercel."
+      });
+    }
+
+    if (!workspaceId || !channelId) {
+      return Response.json({
+        response_type: "in_channel",
+        text: "Slack request did not include workspace or channel information."
+      });
+    }
+
+    const { error } = await upsertWorkspaceChannelConfig(
+      supabase,
+      workspaceId,
+      "sales_channel_id",
+      channelId
+    );
+
+    if (error) {
+      return Response.json({
+        response_type: "in_channel",
+        text: `Failed to set sales channel.\n${error.message}`
+      });
+    }
+
     return Response.json({
       response_type: "in_channel",
-      text: "/setsales recieved. Functionality for this command will be added soon."
+      text: `Sales channel set to <#${channelId}> for workspace ${workspaceId}.`
     });
   }
 
@@ -196,6 +273,3 @@ export async function POST(request) {
     status: 404
   });
 }
-
-
-
