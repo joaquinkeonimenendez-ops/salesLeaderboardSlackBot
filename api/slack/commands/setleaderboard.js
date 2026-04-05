@@ -4,7 +4,8 @@ import {
   isAdminUser,
   rebuildLeaderboardProjection,
   normalizeLeaderboardMessageTsList,
-  upsertWorkspaceConfig
+  upsertWorkspaceConfig,
+  verifySlackChannelAccess
 } from "../commands.js";
 
 export async function handleSetLeaderboardCommand(payload) {
@@ -20,6 +21,12 @@ export async function handleSetLeaderboardCommand(payload) {
 
   if (!payload.workspaceId || !payload.channelId) {
     return ephemeralResponse("Slack request did not include workspace or channel information.");
+  }
+
+  const channelAccessCheck = await verifySlackChannelAccess(payload.channelId, "leaderboard channel setup");
+
+  if (channelAccessCheck.error) {
+    return ephemeralResponse(channelAccessCheck.error);
   }
 
   const { data: existingConfigRow, error: configLoadError } = await supabase
