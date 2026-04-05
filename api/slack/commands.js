@@ -309,7 +309,7 @@ export async function verifySlackChannelAccess(channel, purpose) {
 
   if (postError) {
     return {
-      error: `Failed to verify bot access to <#${channel}>.\n${postError}`
+      error: `Failed to verify bot access to <#${channel}>.\n${postError}\nMake sure the bot has been invited to the channel first by running /invite @<botname> in <#${channel}>.`
     };
   }
 
