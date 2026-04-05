@@ -74,7 +74,7 @@ export async function processSaleCommandWithDependencies(payload, dependencies) 
     const effectiveDateLine = parsedSale.effectiveStartDate
       ? `ID: ${saleId} | Effective: ${parsedSale.effectiveStartDate}`
       : `ID: ${saleId}`;
-    const announcement = `SALE! | <@${payload.userId}> | ${parsedSale.product} | ${parsedSale.company} | ${formatCurrency(parsedSale.annualPremium)}\n${effectiveDateLine}`;
+    const announcement = `🚀 SALE! | <@${payload.userId}> | ${parsedSale.product} | ${parsedSale.company} | ${formatCurrency(parsedSale.annualPremium)}\n${effectiveDateLine}`;
     const { error: slackPostError } = await postSlackMessage(salesChannelId, announcement);
 
     if (slackPostError) {
