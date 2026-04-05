@@ -47,7 +47,8 @@ export async function processSaleCommandWithDependencies(payload, dependencies) 
       input_user_id: payload.userId,
       input_product: parsedSale.product,
       input_company: parsedSale.company,
-      input_annual_premium: parsedSale.annualPremium
+      input_annual_premium: parsedSale.annualPremium,
+      input_effective_start_date: parsedSale.effectiveStartDate
     })
     .single();
 
@@ -70,7 +71,10 @@ export async function processSaleCommandWithDependencies(payload, dependencies) 
   if (!salesChannelId) {
     responseLines.push("Sales channel not set");
   } else {
-    const announcement = `SALE! | <@${payload.userId}> | ${parsedSale.product} | ${parsedSale.company} | ${formatCurrency(parsedSale.annualPremium)}\nID: ${saleId}`;
+    const effectiveDateLine = parsedSale.effectiveStartDate
+      ? `ID: ${saleId} | Effective: ${parsedSale.effectiveStartDate}`
+      : `ID: ${saleId}`;
+    const announcement = `SALE! | <@${payload.userId}> | ${parsedSale.product} | ${parsedSale.company} | ${formatCurrency(parsedSale.annualPremium)}\n${effectiveDateLine}`;
     const { error: slackPostError } = await postSlackMessage(salesChannelId, announcement);
 
     if (slackPostError) {

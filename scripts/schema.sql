@@ -15,7 +15,8 @@ create table if not exists sales_data (
   timestamp timestamptz not null default now(),
   product text not null,
   company text not null,
-  annual_premium numeric not null check (annual_premium > 0)
+  annual_premium numeric not null check (annual_premium > 0),
+  effective_start_date date
 );
 
 /*
@@ -37,7 +38,8 @@ create or replace function record_sale(
   input_user_id text,
   input_product text,
   input_company text,
-  input_annual_premium numeric
+  input_annual_premium numeric,
+  input_effective_start_date date default null
 )
 returns table (sale_id text)
 language plpgsql
@@ -50,14 +52,16 @@ begin
     user_id,
     product,
     company,
-    annual_premium
+    annual_premium,
+    effective_start_date
   )
   values (
     input_workspace_id,
     input_user_id,
     input_product,
     input_company,
-    input_annual_premium
+    input_annual_premium,
+    input_effective_start_date
   )
   returning id::text into inserted_sale_id;
 

@@ -20,7 +20,7 @@ Run `scripts/schema.sql` in the Supabase SQL editor before deploying the bot. Th
 I want the database structure to be really straight forward I'm only including a configuration table, sales_data table that stores /sale arguments the user_id who ran the command, and the timestamp the command was run
 
 1. configuration with columns workspace_id leaderboard_channel_id sales_channel_id leaderboard_message_ts_list updates_channel_id
-2. sales_data with id workspace_id user_id timestamp product company annual_premium
+2. sales_data with id workspace_id user_id timestamp product company annual_premium effective_start_date
 
 The live leaderboard is month-to-date and is built directly from `sales_data`, so it resets automatically at the start of each new month in LA time.
 

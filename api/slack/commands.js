@@ -11,7 +11,7 @@ import { handleSetUpdatesCommand } from "./commands/setupdates.js";
 import { handleWeeklyUpdateCommand } from "./commands/weeklyupdate.js";
 
 const helpText =
-  "*Supported commands:*\n*/sale* product, company, annual premium\n*/setleaderboard* - Sets the month-to-date leaderboard channel\n*/setsales* - Sets the sales channel\n*/setupdates* - Sets the weekly/monthly updates channel\n*/clearsalesdata* - Clears sales data for this workspace (admin only)\n*/help* - Display a list of supported commands";
+  "*Supported commands:*\n*/sale* product, company, annual premium, effective start date (optional)\n_Effective start date format: MM/DD/YYYY — e.g. /sale Cyber, Acme, 12000, 04/01/2026_\n*/setleaderboard* - Sets the month-to-date leaderboard channel\n*/setsales* - Sets the sales channel\n*/setupdates* - Sets the weekly/monthly updates channel\n*/clearsalesdata* - Clears sales data for this workspace (admin only)\n*/help* - Display a list of supported commands";
 
 const commandHandlers = {
   "/help": handleHelpCommand,
@@ -148,13 +148,13 @@ export function parseSaleCommandText(text) {
     .map((part) => part.trim())
     .filter(Boolean);
 
-  if (parts.length !== 3) {
+  if (parts.length < 3 || parts.length > 4) {
     return {
-      error: "Usage: /sale product, company, annual premium"
+      error: "Usage: /sale product, company, annual premium, effective start date (optional, MM/DD/YYYY)"
     };
   }
 
-  const [product, company, annualPremiumRaw] = parts;
+  const [product, company, annualPremiumRaw, effectiveStartDateRaw] = parts;
   const normalizedAmount = annualPremiumRaw.replace(/[$,\s]/g, "");
   const annualPremium = Number(normalizedAmount);
 
@@ -170,10 +170,35 @@ export function parseSaleCommandText(text) {
     };
   }
 
+  let effectiveStartDate = null;
+
+  if (effectiveStartDateRaw) {
+    const datePattern = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/;
+    const match = effectiveStartDateRaw.match(datePattern);
+
+    if (!match) {
+      return {
+        error: "Effective start date must be in MM/DD/YYYY format. Example: /sale Cyber, Acme, 12000, 04/01/2026"
+      };
+    }
+
+    const [, month, day, year] = match.map(Number);
+    const date = new Date(year, month - 1, day);
+
+    if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
+      return {
+        error: "Effective start date is not a valid date. Example: /sale Cyber, Acme, 12000, 04/01/2026"
+      };
+    }
+
+    effectiveStartDate = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  }
+
   return {
     product,
     company,
-    annualPremium
+    annualPremium,
+    effectiveStartDate
   };
 }
 
