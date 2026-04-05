@@ -11,7 +11,7 @@ import { handleSetUpdatesCommand } from "./commands/setupdates.js";
 import { handleWeeklyUpdateCommand } from "./commands/weeklyupdate.js";
 
 const helpText =
-  "*Supported commands:*\n*/sale* product, company, annual premium, effective start date (MM/DD/YYYY, optional)\n*/setleaderboard* - Sets the month-to-date leaderboard channel\n*/setsales* - Sets the sales channel\n*/setupdates* - Sets the weekly/monthly updates channel\n*/clearsalesdata* - Clears sales data for this workspace (admin only)\n*/help* - Display a list of supported commands";
+  "*Supported commands:*\n*/sale* product, company, annual premium, effective start date (MM/DD/YYYY, optional)\n*/setleaderboard* - Sets the month-to-date leaderboard channel (admin only)\n*/setsales* - Sets the sales channel (admin only)\n*/setupdates* - Sets the weekly/monthly updates channel (admin only)\n*/clearsalesdata* - Clears sales data for this workspace (admin only)\n*/help* - Display a list of supported commands";
 
 const commandHandlers = {
   "/help": handleHelpCommand,
