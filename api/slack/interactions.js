@@ -150,6 +150,18 @@ function buildDeleteModal(sale, metadata) {
   };
 }
 
+async function notifyUser(channelId, userId, text) {
+  if (!channelId || !userId) {
+    return;
+  }
+
+  await callSlackApi("chat.postEphemeral", {
+    channel: channelId,
+    user: userId,
+    text
+  });
+}
+
 async function lookupSale(supabase, saleId, workspaceId) {
   const { data, error } = await supabase
     .from("sales_data")
@@ -180,7 +192,7 @@ async function handleBlockAction(interactionPayload, supabase) {
     return new Response("", { status: 200 });
   }
 
-  const { sale_id: saleId, workspace_id: workspaceId } = parsed;
+  const { sale_id: saleId, workspace_id: workspaceId, channel_id: channelId } = parsed;
 
   if (!saleId || !workspaceId || !triggerId) {
     return new Response("", { status: 200 });
@@ -203,6 +215,7 @@ async function handleBlockAction(interactionPayload, supabase) {
   const metadata = {
     sale_id: saleId,
     workspace_id: workspaceId,
+    channel_id: channelId,
     user_id: userId
   };
 
@@ -237,7 +250,7 @@ async function handleEditSubmission(interactionPayload, supabase) {
     return new Response("", { status: 200 });
   }
 
-  const { sale_id: saleId, workspace_id: workspaceId, user_id: originalUserId } = metadata;
+  const { sale_id: saleId, workspace_id: workspaceId, channel_id: channelId, user_id: originalUserId } = metadata;
   const submittingUserId = interactionPayload.user?.id;
 
   if (submittingUserId !== originalUserId && !isAdminUser(submittingUserId)) {
@@ -299,7 +312,12 @@ async function handleEditSubmission(interactionPayload, supabase) {
     });
   }
 
-  waitUntil(syncLeaderboardAfterSaleChange(supabase, workspaceId));
+  waitUntil(
+    (async () => {
+      await notifyUser(channelId, submittingUserId, `Sale ${saleId} updated successfully. Product: ${productRaw} | Company: ${companyRaw} | Premium: ${formatCurrency(premiumResult.annualPremium)}`);
+      await syncLeaderboardAfterSaleChange(supabase, workspaceId);
+    })()
+  );
 
   return new Response("", { status: 200 });
 }
@@ -313,7 +331,7 @@ async function handleDeleteSubmission(interactionPayload, supabase) {
     return new Response("", { status: 200 });
   }
 
-  const { sale_id: saleId, workspace_id: workspaceId, user_id: originalUserId } = metadata;
+  const { sale_id: saleId, workspace_id: workspaceId, channel_id: channelId, user_id: originalUserId } = metadata;
   const submittingUserId = interactionPayload.user?.id;
 
   if (submittingUserId !== originalUserId && !isAdminUser(submittingUserId)) {
@@ -336,7 +354,12 @@ async function handleDeleteSubmission(interactionPayload, supabase) {
     });
   }
 
-  waitUntil(syncLeaderboardAfterSaleChange(supabase, workspaceId));
+  waitUntil(
+    (async () => {
+      await notifyUser(channelId, submittingUserId, `Sale ${saleId} deleted successfully.`);
+      await syncLeaderboardAfterSaleChange(supabase, workspaceId);
+    })()
+  );
 
   return new Response("", { status: 200 });
 }

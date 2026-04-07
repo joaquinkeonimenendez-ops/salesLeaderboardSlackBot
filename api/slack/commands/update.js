@@ -15,7 +15,7 @@ function formatEffectiveDate(isoDate) {
   return `${month}/${day}/${year}`;
 }
 
-function buildSaleDetailsBlocks(sale) {
+function buildSaleDetailsBlocks(sale, channelId) {
   const effectiveDateDisplay = formatEffectiveDate(sale.effective_start_date);
   const detailsText = [
     `*Sale Details*`,
@@ -29,7 +29,8 @@ function buildSaleDetailsBlocks(sale) {
 
   const buttonValue = JSON.stringify({
     sale_id: sale.id,
-    workspace_id: sale.workspace_id
+    workspace_id: sale.workspace_id,
+    channel_id: channelId
   });
 
   return [
@@ -105,7 +106,7 @@ export async function handleUpdateCommandWithDependencies(payload, dependencies)
     return ephemeralResponse("You are not authorized to update this sale. Only the user who recorded it or an admin can update or delete it.");
   }
 
-  const blocks = buildSaleDetailsBlocks(sale);
+  const blocks = buildSaleDetailsBlocks(sale, payload.channelId);
   const fallbackText = `Sale ${sale.id}: ${sale.product} | ${sale.company} | ${formatCurrency(sale.annual_premium)}`;
 
   return ephemeralBlocksResponse(fallbackText, blocks);
