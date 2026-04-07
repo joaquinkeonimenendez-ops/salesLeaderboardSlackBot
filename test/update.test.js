@@ -20,17 +20,31 @@ test("handleUpdateCommand returns usage error when no sale_id is provided", asyn
   assert.match(payload.text, /Usage: \/update/);
 });
 
-test("handleUpdateCommand returns error for malformed sale_id", async () => {
-  const supabase = {};
+test("handleUpdateCommand passes any non-empty sale_id to the database lookup", async () => {
+  let queriedId = null;
+  const supabase = {
+    from() {
+      return {
+        select() { return this; },
+        eq(column, value) {
+          if (column === "id") queriedId = value;
+          return this;
+        },
+        maybeSingle() {
+          return Promise.resolve({ data: null, error: null });
+        }
+      };
+    }
+  };
 
   const response = await handleUpdateCommandWithDependencies(
-    { workspaceId: "T123", userId: "U123", text: "not-a-uuid" },
+    { workspaceId: "T123", userId: "U123", text: "27672" },
     { supabase }
   );
   const payload = await response.json();
 
-  assert.equal(payload.response_type, "ephemeral");
-  assert.match(payload.text, /Invalid sale ID format/);
+  assert.equal(queriedId, "27672");
+  assert.match(payload.text, /Sale not found/);
 });
 
 test("handleUpdateCommand returns sale not found when DB returns null", async () => {
@@ -47,7 +61,7 @@ test("handleUpdateCommand returns sale not found when DB returns null", async ()
   };
 
   const response = await handleUpdateCommandWithDependencies(
-    { workspaceId: "T123", userId: "U123", text: "550e8400-e29b-41d4-a716-446655440000" },
+    { workspaceId: "T123", userId: "U123", text: "27672" },
     { supabase }
   );
   const payload = await response.json();
@@ -70,7 +84,7 @@ test("handleUpdateCommand returns DB error message on lookup failure", async () 
   };
 
   const response = await handleUpdateCommandWithDependencies(
-    { workspaceId: "T123", userId: "U123", text: "550e8400-e29b-41d4-a716-446655440000" },
+    { workspaceId: "T123", userId: "U123", text: "27672" },
     { supabase }
   );
   const payload = await response.json();
@@ -91,7 +105,7 @@ test("handleUpdateCommand denies non-owner non-admin access", async () => {
         maybeSingle() {
           return Promise.resolve({
             data: {
-              id: "550e8400-e29b-41d4-a716-446655440000",
+              id: "27672",
               workspace_id: "T123",
               user_id: "U_OWNER",
               product: "Cyber",
@@ -107,7 +121,7 @@ test("handleUpdateCommand denies non-owner non-admin access", async () => {
   };
 
   const response = await handleUpdateCommandWithDependencies(
-    { workspaceId: "T123", userId: "U_OTHER", text: "550e8400-e29b-41d4-a716-446655440000" },
+    { workspaceId: "T123", userId: "U_OTHER", text: "27672" },
     { supabase }
   );
   const payload = await response.json();
@@ -127,7 +141,7 @@ test("handleUpdateCommand allows sale owner to access their sale", async () => {
         maybeSingle() {
           return Promise.resolve({
             data: {
-              id: "550e8400-e29b-41d4-a716-446655440000",
+              id: "27672",
               workspace_id: "T123",
               user_id: "U123",
               product: "Cyber",
@@ -143,7 +157,7 @@ test("handleUpdateCommand allows sale owner to access their sale", async () => {
   };
 
   const response = await handleUpdateCommandWithDependencies(
-    { workspaceId: "T123", userId: "U123", text: "550e8400-e29b-41d4-a716-446655440000" },
+    { workspaceId: "T123", userId: "U123", text: "27672" },
     { supabase }
   );
   const payload = await response.json();
@@ -171,7 +185,7 @@ test("handleUpdateCommand allows admin to access any sale", async () => {
         maybeSingle() {
           return Promise.resolve({
             data: {
-              id: "550e8400-e29b-41d4-a716-446655440000",
+              id: "27672",
               workspace_id: "T123",
               user_id: "U_OWNER",
               product: "GL",
@@ -187,7 +201,7 @@ test("handleUpdateCommand allows admin to access any sale", async () => {
   };
 
   const response = await handleUpdateCommandWithDependencies(
-    { workspaceId: "T123", userId: "UADMIN", text: "550e8400-e29b-41d4-a716-446655440000" },
+    { workspaceId: "T123", userId: "UADMIN", text: "27672" },
     { supabase }
   );
   const payload = await response.json();
@@ -257,7 +271,7 @@ test("interactions POST handles edit_sale button and calls views.open", async (t
     });
   });
 
-  const saleId = "550e8400-e29b-41d4-a716-446655440000";
+  const saleId = "27672";
 
   // We need to mock createSupabaseAdminClient - since it's called inside POST,
   // we mock the module-level env vars and intercept fetch for Supabase too.
@@ -313,7 +327,7 @@ test("interactions POST handles edit_sale_modal submission with valid data", asy
     view: {
       callback_id: "edit_sale_modal",
       private_metadata: JSON.stringify({
-        sale_id: "550e8400-e29b-41d4-a716-446655440000",
+        sale_id: "27672",
         workspace_id: "T123",
         user_id: "U123"
       }),
@@ -350,7 +364,7 @@ test("interactions POST returns validation errors for invalid premium in edit mo
     view: {
       callback_id: "edit_sale_modal",
       private_metadata: JSON.stringify({
-        sale_id: "550e8400-e29b-41d4-a716-446655440000",
+        sale_id: "27672",
         workspace_id: "T123",
         user_id: "U123"
       }),
@@ -390,7 +404,7 @@ test("interactions POST returns validation errors for invalid date in edit modal
     view: {
       callback_id: "edit_sale_modal",
       private_metadata: JSON.stringify({
-        sale_id: "550e8400-e29b-41d4-a716-446655440000",
+        sale_id: "27672",
         workspace_id: "T123",
         user_id: "U123"
       }),
@@ -437,7 +451,7 @@ test("interactions POST handles delete_sale_modal submission", async (t) => {
     view: {
       callback_id: "delete_sale_modal",
       private_metadata: JSON.stringify({
-        sale_id: "550e8400-e29b-41d4-a716-446655440000",
+        sale_id: "27672",
         workspace_id: "T123",
         user_id: "U123"
       }),
@@ -468,7 +482,7 @@ test("interactions POST rejects edit submission from unauthorized user", async (
     view: {
       callback_id: "edit_sale_modal",
       private_metadata: JSON.stringify({
-        sale_id: "550e8400-e29b-41d4-a716-446655440000",
+        sale_id: "27672",
         workspace_id: "T123",
         user_id: "U123"
       }),

@@ -6,8 +6,6 @@ import {
   isAdminUser
 } from "../commands.js";
 
-const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 function formatEffectiveDate(isoDate) {
   if (!isoDate) {
     return "N/A";
@@ -86,10 +84,6 @@ export async function handleUpdateCommandWithDependencies(payload, dependencies)
 
   if (!saleId) {
     return ephemeralResponse("Usage: /update <sale_id>\nYou can find the sale ID in the sales channel announcements.");
-  }
-
-  if (!uuidPattern.test(saleId)) {
-    return ephemeralResponse("Invalid sale ID format. Sale IDs look like: 550e8400-e29b-41d4-a716-446655440000");
   }
 
   const { data: sale, error: lookupError } = await supabase
