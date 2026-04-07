@@ -8,11 +8,11 @@ import { handleSaleCommand, processSaleCommand } from "./commands/sale.js";
 import { handleSetLeaderboardCommand } from "./commands/setleaderboard.js";
 import { handleSetSalesCommand } from "./commands/setsales.js";
 import { handleSetUpdatesCommand } from "./commands/setupdates.js";
-import { handleUpdateCommand } from "./commands/update.js";
+import { handleEditCommand } from "./commands/edit.js";
 import { handleWeeklyUpdateCommand } from "./commands/weeklyupdate.js";
 
 const helpText =
-  "*Supported commands:*\n*/sale* product, company, annual premium, effective start date (MM/DD/YYYY, optional)\n*/update* <sale_id> - Update or delete a past sale\n*/setleaderboard* - Sets the month-to-date leaderboard channel (admin only)\n*/setsales* - Sets the sales channel (admin only)\n*/setupdates* - Sets the weekly/monthly updates channel (admin only)\n*/clearsalesdata* - Clears sales data for this workspace (admin only)\n*/help* - Display a list of supported commands";
+  "*Supported commands:*\n*/sale* product, company, annual premium, effective start date (MM/DD/YYYY, optional)\n*/edit* <sale_id> - Edit or delete a past sale\n*/setleaderboard* - Sets the month-to-date leaderboard channel (admin only)\n*/setsales* - Sets the sales channel (admin only)\n*/setupdates* - Sets the weekly/monthly updates channel (admin only)\n*/clearsalesdata* - Clears sales data for this workspace (admin only)\n*/help* - Display a list of supported commands";
 
 const commandHandlers = {
   "/help": handleHelpCommand,
@@ -23,7 +23,7 @@ const commandHandlers = {
   "/weeklyupdate": handleWeeklyUpdateCommand,
   "/monthlyupdate": handleMonthlyUpdateCommand,
   "/clearsalesdata": handleClearSalesDataCommand,
-  "/update": handleUpdateCommand
+  "/edit": handleEditCommand
 };
 
 const businessTimeZone = "America/Los_Angeles";

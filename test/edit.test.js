@@ -1,26 +1,26 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { handleUpdateCommandWithDependencies } from "../api/slack/commands/update.js";
+import { handleEditCommandWithDependencies } from "../api/slack/commands/edit.js";
 import { GET, POST } from "../api/slack/interactions.js";
 import { buildInteractionBody, buildSignedInteractionRequest } from "../test-support/helpers.js";
 
-// --- /update command tests ---
+// --- /edit command tests ---
 
-test("handleUpdateCommand returns usage error when no sale_id is provided", async () => {
+test("handleEditCommand returns usage error when no sale_id is provided", async () => {
   const supabase = {};
 
-  const response = await handleUpdateCommandWithDependencies(
+  const response = await handleEditCommandWithDependencies(
     { workspaceId: "T123", userId: "U123", text: "" },
     { supabase }
   );
   const payload = await response.json();
 
   assert.equal(payload.response_type, "ephemeral");
-  assert.match(payload.text, /Usage: \/update/);
+  assert.match(payload.text, /Usage: \/edit/);
 });
 
-test("handleUpdateCommand passes any non-empty sale_id to the database lookup", async () => {
+test("handleEditCommand passes any non-empty sale_id to the database lookup", async () => {
   let queriedId = null;
   const supabase = {
     from() {
@@ -37,7 +37,7 @@ test("handleUpdateCommand passes any non-empty sale_id to the database lookup", 
     }
   };
 
-  const response = await handleUpdateCommandWithDependencies(
+  const response = await handleEditCommandWithDependencies(
     { workspaceId: "T123", userId: "U123", text: "27672" },
     { supabase }
   );
@@ -47,7 +47,7 @@ test("handleUpdateCommand passes any non-empty sale_id to the database lookup", 
   assert.match(payload.text, /Sale not found/);
 });
 
-test("handleUpdateCommand returns sale not found when DB returns null", async () => {
+test("handleEditCommand returns sale not found when DB returns null", async () => {
   const supabase = {
     from() {
       return {
@@ -60,7 +60,7 @@ test("handleUpdateCommand returns sale not found when DB returns null", async ()
     }
   };
 
-  const response = await handleUpdateCommandWithDependencies(
+  const response = await handleEditCommandWithDependencies(
     { workspaceId: "T123", userId: "U123", text: "27672" },
     { supabase }
   );
@@ -70,7 +70,7 @@ test("handleUpdateCommand returns sale not found when DB returns null", async ()
   assert.match(payload.text, /Sale not found/);
 });
 
-test("handleUpdateCommand returns DB error message on lookup failure", async () => {
+test("handleEditCommand returns DB error message on lookup failure", async () => {
   const supabase = {
     from() {
       return {
@@ -83,7 +83,7 @@ test("handleUpdateCommand returns DB error message on lookup failure", async () 
     }
   };
 
-  const response = await handleUpdateCommandWithDependencies(
+  const response = await handleEditCommandWithDependencies(
     { workspaceId: "T123", userId: "U123", text: "27672" },
     { supabase }
   );
@@ -94,7 +94,7 @@ test("handleUpdateCommand returns DB error message on lookup failure", async () 
   assert.match(payload.text, /connection refused/);
 });
 
-test("handleUpdateCommand denies non-owner non-admin access", async () => {
+test("handleEditCommand denies non-owner non-admin access", async () => {
   process.env.ADMIN_USER_IDS = "UADMIN";
 
   const supabase = {
@@ -120,7 +120,7 @@ test("handleUpdateCommand denies non-owner non-admin access", async () => {
     }
   };
 
-  const response = await handleUpdateCommandWithDependencies(
+  const response = await handleEditCommandWithDependencies(
     { workspaceId: "T123", userId: "U_OTHER", text: "27672" },
     { supabase }
   );
@@ -130,7 +130,7 @@ test("handleUpdateCommand denies non-owner non-admin access", async () => {
   assert.match(payload.text, /not authorized/);
 });
 
-test("handleUpdateCommand allows sale owner to access their sale", async () => {
+test("handleEditCommand allows sale owner to access their sale", async () => {
   process.env.ADMIN_USER_IDS = "UADMIN";
 
   const supabase = {
@@ -156,7 +156,7 @@ test("handleUpdateCommand allows sale owner to access their sale", async () => {
     }
   };
 
-  const response = await handleUpdateCommandWithDependencies(
+  const response = await handleEditCommandWithDependencies(
     { workspaceId: "T123", userId: "U123", text: "27672" },
     { supabase }
   );
@@ -174,7 +174,7 @@ test("handleUpdateCommand allows sale owner to access their sale", async () => {
   assert.equal(payload.blocks[1].elements[1].action_id, "delete_sale");
 });
 
-test("handleUpdateCommand allows admin to access any sale", async () => {
+test("handleEditCommand allows admin to access any sale", async () => {
   process.env.ADMIN_USER_IDS = "UADMIN";
 
   const supabase = {
@@ -200,7 +200,7 @@ test("handleUpdateCommand allows admin to access any sale", async () => {
     }
   };
 
-  const response = await handleUpdateCommandWithDependencies(
+  const response = await handleEditCommandWithDependencies(
     { workspaceId: "T123", userId: "UADMIN", text: "27672" },
     { supabase }
   );

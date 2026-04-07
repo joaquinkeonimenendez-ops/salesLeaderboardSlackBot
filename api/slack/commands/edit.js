@@ -64,13 +64,13 @@ function buildSaleDetailsBlocks(sale, channelId) {
   ];
 }
 
-export async function handleUpdateCommand(payload) {
-  return handleUpdateCommandWithDependencies(payload, {
+export async function handleEditCommand(payload) {
+  return handleEditCommandWithDependencies(payload, {
     supabase: createSupabaseAdminClient()
   });
 }
 
-export async function handleUpdateCommandWithDependencies(payload, dependencies) {
+export async function handleEditCommandWithDependencies(payload, dependencies) {
   const supabase = dependencies?.supabase ?? createSupabaseAdminClient();
 
   if (!supabase) {
@@ -84,7 +84,7 @@ export async function handleUpdateCommandWithDependencies(payload, dependencies)
   const saleId = (payload.text ?? "").trim();
 
   if (!saleId) {
-    return ephemeralResponse("Usage: /update <sale_id>\nYou can find the sale ID in the sales channel announcements.");
+    return ephemeralResponse("Usage: /edit <sale_id>\nYou can find the sale ID in the sales channel announcements.");
   }
 
   const { data: sale, error: lookupError } = await supabase
