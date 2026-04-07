@@ -4,6 +4,7 @@ import {
   createSupabaseAdminClient,
   formatCurrency,
   isAdminUser,
+  postSlackMessage,
   syncLeaderboardAfterSaleChange,
   verifySlackRequest
 } from "./commands.js";
@@ -150,16 +151,14 @@ function buildDeleteModal(sale, metadata) {
   };
 }
 
-async function notifyUser(channelId, userId, text) {
-  if (!channelId || !userId) {
-    return;
-  }
+async function getSalesChannelId(supabase, workspaceId) {
+  const { data } = await supabase
+    .from("config")
+    .select("sales_channel_id")
+    .eq("workspace_id", workspaceId)
+    .maybeSingle();
 
-  await callSlackApi("chat.postEphemeral", {
-    channel: channelId,
-    user: userId,
-    text
-  });
+  return data?.sales_channel_id ?? null;
 }
 
 async function lookupSale(supabase, saleId, workspaceId) {
@@ -314,7 +313,10 @@ async function handleEditSubmission(interactionPayload, supabase) {
 
   waitUntil(
     (async () => {
-      await notifyUser(channelId, submittingUserId, `Sale ${saleId} updated successfully. Product: ${productRaw} | Company: ${companyRaw} | Premium: ${formatCurrency(premiumResult.annualPremium)}`);
+      const salesChannelId = await getSalesChannelId(supabase, workspaceId);
+      if (salesChannelId) {
+        await postSlackMessage(salesChannelId, `UPDATED | <@${submittingUserId}> updated sale ${saleId}. Product: ${productRaw} | Company: ${companyRaw} | Premium: ${formatCurrency(premiumResult.annualPremium)}`);
+      }
       await syncLeaderboardAfterSaleChange(supabase, workspaceId);
     })()
   );
@@ -356,7 +358,10 @@ async function handleDeleteSubmission(interactionPayload, supabase) {
 
   waitUntil(
     (async () => {
-      await notifyUser(channelId, submittingUserId, `Sale ${saleId} deleted successfully.`);
+      const salesChannelId = await getSalesChannelId(supabase, workspaceId);
+      if (salesChannelId) {
+        await postSlackMessage(salesChannelId, `DELETED | <@${submittingUserId}> deleted sale ${saleId}.`);
+      }
       await syncLeaderboardAfterSaleChange(supabase, workspaceId);
     })()
   );
