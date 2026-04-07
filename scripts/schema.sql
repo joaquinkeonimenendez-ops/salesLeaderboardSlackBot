@@ -1,5 +1,3 @@
-create extension if not exists pgcrypto;
-
 create table if not exists config (
   workspace_id text primary key,
   leaderboard_channel_id text,
@@ -9,7 +7,7 @@ create table if not exists config (
 );
 
 create table if not exists sales_data (
-  id uuid primary key default gen_random_uuid(),
+  id bigint generated always as identity primary key,
   workspace_id text not null,
   user_id text not null,
   timestamp timestamptz not null default now(),
