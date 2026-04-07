@@ -339,7 +339,7 @@ async function handleEditSubmission(interactionPayload, supabase) {
     (async () => {
       const salesChannelId = await getSalesChannelId(supabase, workspaceId);
       if (salesChannelId) {
-        await postSlackMessage(salesChannelId, `UPDATED | <@${submittingUserId}> updated sale ${saleId}. Product: ${productRaw} | Company: ${companyRaw} | Premium: ${formatCurrency(premiumResult.annualPremium)}`);
+        await postSlackMessage(salesChannelId, `EDITED | <@${submittingUserId}> edited sale ${saleId}. Product: ${productRaw} | Company: ${companyRaw} | Premium: ${formatCurrency(premiumResult.annualPremium)}`);
       }
       await syncLeaderboardAfterSaleChange(supabase, workspaceId);
     })()
