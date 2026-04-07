@@ -200,14 +200,29 @@ async function handleBlockAction(interactionPayload, supabase) {
   const { sale, error: lookupError } = await lookupSale(supabase, saleId, workspaceId);
 
   if (lookupError) {
+    waitUntil(callSlackApi("chat.postEphemeral", {
+      channel: channelId,
+      user: userId,
+      text: `Failed to look up sale.\n${lookupError.message}`
+    }));
     return new Response("", { status: 200 });
   }
 
   if (!sale) {
+    waitUntil(callSlackApi("chat.postEphemeral", {
+      channel: channelId,
+      user: userId,
+      text: "Sale not found. It may have already been deleted."
+    }));
     return new Response("", { status: 200 });
   }
 
   if (sale.user_id !== userId && !isAdminUser(userId)) {
+    waitUntil(callSlackApi("chat.postEphemeral", {
+      channel: channelId,
+      user: userId,
+      text: "You are not authorized to update this sale. Only the user who recorded it or an admin can update or delete it."
+    }));
     return new Response("", { status: 200 });
   }
 
@@ -234,7 +249,11 @@ async function handleBlockAction(interactionPayload, supabase) {
   });
 
   if (result.error) {
-    console.error(`Failed to open modal: ${result.error}`);
+    waitUntil(callSlackApi("chat.postEphemeral", {
+      channel: channelId,
+      user: userId,
+      text: `Failed to open the update form.\n${result.error}`
+    }));
   }
 
   return new Response("", { status: 200 });
@@ -253,7 +272,12 @@ async function handleEditSubmission(interactionPayload, supabase) {
   const submittingUserId = interactionPayload.user?.id;
 
   if (submittingUserId !== originalUserId && !isAdminUser(submittingUserId)) {
-    return new Response("", { status: 200 });
+    return Response.json({
+      response_action: "errors",
+      errors: {
+        product_block: "You are not authorized to update this sale."
+      }
+    });
   }
 
   const values = interactionPayload.view.state?.values;
@@ -337,7 +361,12 @@ async function handleDeleteSubmission(interactionPayload, supabase) {
   const submittingUserId = interactionPayload.user?.id;
 
   if (submittingUserId !== originalUserId && !isAdminUser(submittingUserId)) {
-    return new Response("", { status: 200 });
+    return Response.json({
+      response_action: "errors",
+      errors: {
+        [interactionPayload.view.blocks?.[0]?.block_id ?? "error"]: "You are not authorized to delete this sale."
+      }
+    });
   }
 
   const { error: deleteError } = await supabase

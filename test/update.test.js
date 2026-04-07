@@ -503,9 +503,9 @@ test("interactions POST rejects edit submission from unauthorized user", async (
   });
 
   const response = await POST(request);
+  const result = await response.json();
 
-  // Should silently return 200 without performing the update
-  assert.equal(response.status, 200);
-  const text = await response.text();
-  assert.equal(text, "");
+  assert.equal(result.response_action, "errors");
+  assert.ok(result.errors.product_block);
+  assert.match(result.errors.product_block, /not authorized/);
 });
