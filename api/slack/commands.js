@@ -8,10 +8,11 @@ import { handleSaleCommand, processSaleCommand } from "./commands/sale.js";
 import { handleSetLeaderboardCommand } from "./commands/setleaderboard.js";
 import { handleSetSalesCommand } from "./commands/setsales.js";
 import { handleSetUpdatesCommand } from "./commands/setupdates.js";
+import { handleUpdateCommand } from "./commands/update.js";
 import { handleWeeklyUpdateCommand } from "./commands/weeklyupdate.js";
 
 const helpText =
-  "*Supported commands:*\n*/sale* product, company, annual premium, effective start date (MM/DD/YYYY, optional)\n*/setleaderboard* - Sets the month-to-date leaderboard channel (admin only)\n*/setsales* - Sets the sales channel (admin only)\n*/setupdates* - Sets the weekly/monthly updates channel (admin only)\n*/clearsalesdata* - Clears sales data for this workspace (admin only)\n*/help* - Display a list of supported commands";
+  "*Supported commands:*\n*/sale* product, company, annual premium, effective start date (MM/DD/YYYY, optional)\n*/update* <sale_id> - Update or delete a past sale\n*/setleaderboard* - Sets the month-to-date leaderboard channel (admin only)\n*/setsales* - Sets the sales channel (admin only)\n*/setupdates* - Sets the weekly/monthly updates channel (admin only)\n*/clearsalesdata* - Clears sales data for this workspace (admin only)\n*/help* - Display a list of supported commands";
 
 const commandHandlers = {
   "/help": handleHelpCommand,
@@ -21,7 +22,8 @@ const commandHandlers = {
   "/setupdates": handleSetUpdatesCommand,
   "/weeklyupdate": handleWeeklyUpdateCommand,
   "/monthlyupdate": handleMonthlyUpdateCommand,
-  "/clearsalesdata": handleClearSalesDataCommand
+  "/clearsalesdata": handleClearSalesDataCommand,
+  "/update": handleUpdateCommand
 };
 
 const businessTimeZone = "America/Los_Angeles";
@@ -55,6 +57,14 @@ export function ephemeralResponse(text) {
   return Response.json({
     response_type: "ephemeral",
     text
+  });
+}
+
+export function ephemeralBlocksResponse(text, blocks) {
+  return Response.json({
+    response_type: "ephemeral",
+    text,
+    blocks
   });
 }
 
@@ -202,7 +212,7 @@ export function parseSaleCommandText(text) {
   };
 }
 
-async function callSlackApi(method, body) {
+export async function callSlackApi(method, body) {
   const botToken = process.env.SLACK_BOT_TOKEN;
 
   if (!botToken) {
@@ -872,6 +882,29 @@ export async function syncLeaderboardProjection(supabase, workspaceId, leaderboa
   };
 }
 
+export async function syncLeaderboardAfterSaleChange(supabase, workspaceId) {
+  const { data: configRow, error: configError } = await supabase
+    .from("config")
+    .select("leaderboard_channel_id, leaderboard_message_ts_list")
+    .eq("workspace_id", workspaceId)
+    .maybeSingle();
+
+  if (configError) {
+    return { error: `Failed to load workspace config.\n${configError.message}` };
+  }
+
+  if (!configRow?.leaderboard_channel_id) {
+    return { error: null, warnings: [] };
+  }
+
+  return syncLeaderboardProjection(
+    supabase,
+    workspaceId,
+    configRow.leaderboard_channel_id,
+    normalizeLeaderboardMessageTsList(configRow)
+  );
+}
+
 export async function buildWeeklySalesReportParts(supabase, workspaceId) {
   const currentParts = getBusinessDateParts(new Date());
   const weekdayIndex = weekdayIndexByName[currentParts.weekday] ?? 0;
@@ -936,7 +969,7 @@ export async function buildMonthlySalesReportParts(supabase, workspaceId) {
   };
 }
 
-async function verifySlackRequest(request) {
+export async function verifySlackRequest(request) {
   const signingSecret = process.env.SLACK_SIGNING_SECRET;
   const timestamp = request.headers.get("x-slack-request-timestamp");
   const slackSignature = request.headers.get("x-slack-signature");
@@ -994,7 +1027,8 @@ function parseSlashCommandPayload(rawBody) {
     channelId: formData.get("channel_id"),
     userId: formData.get("user_id"),
     text: formData.get("text"),
-    responseUrl: formData.get("response_url")
+    responseUrl: formData.get("response_url"),
+    triggerId: formData.get("trigger_id")
   };
 }
 

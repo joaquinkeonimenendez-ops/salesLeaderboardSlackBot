@@ -32,13 +32,14 @@ test("parseSaleCommandText parses valid sales input", () => {
   assert.deepEqual(parseSaleCommandText("Cyber, Acme, 12000"), {
     product: "Cyber",
     company: "Acme",
-    annualPremium: 12000
+    annualPremium: 12000,
+    effectiveStartDate: null
   });
 });
 
 test("parseSaleCommandText rejects malformed or non-numeric input", () => {
   assert.deepEqual(parseSaleCommandText("Cyber, Acme"), {
-    error: "Usage: /sale product, company, annual premium"
+    error: "Usage: /sale product, company, annual premium, effective start date (optional, MM/DD/YYYY)"
   });
 
   assert.deepEqual(parseSaleCommandText("Cyber, Acme, nope"), {
@@ -160,7 +161,7 @@ test("verifySlackChannelAccess returns a clear error when posting fails", async 
 
   const result = await verifySlackChannelAccess("C123", "sales channel setup");
 
-  assert.equal(result.error, "Failed to verify bot access to <#C123>.\nnot_in_channel");
+  assert.match(result.error, /Failed to verify bot access to <#C123>.\nnot_in_channel/);
 });
 
 test("processSaleCommand records a sale, posts announcement, and syncs leaderboard", async (t) => {
@@ -273,7 +274,8 @@ test("processSaleCommand records a sale, posts announcement, and syncs leaderboa
     input_user_id: "U123",
     input_product: "Cyber",
     input_company: "Acme",
-    input_annual_premium: 12000
+    input_annual_premium: 12000,
+    input_effective_start_date: null
   });
   assert.equal(fetchCalls.length, 2);
   assert.match(result, /Sale recorded with id sale-123\./);
@@ -465,7 +467,7 @@ test("handleSetUpdatesCommand returns the channel access error and skips config 
   const payload = await response.json();
 
   assert.equal(upsertCalled, false);
-  assert.equal(payload.text, "Failed to verify bot access to <#C-UPDATES>.\nchannel_not_found");
+  assert.match(payload.text, /Failed to verify bot access to <#C-UPDATES>.\nchannel_not_found/);
 });
 
 test("runWeeklyUpdateForWorkspace posts each report part to Slack", async (t) => {

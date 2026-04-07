@@ -76,3 +76,27 @@ export function createSalesQueryRecorder(result = { data: [], error: null }) {
     }
   };
 }
+
+export function buildInteractionBody(interactionPayload) {
+  const payload = JSON.stringify(interactionPayload);
+  return `payload=${encodeURIComponent(payload)}`;
+}
+
+export function buildSignedInteractionRequest(body, signingSecret, init = {}) {
+  const timestamp = init.timestamp ?? String(Math.floor(Date.now() / 1000));
+  const signature = `v0=${crypto
+    .createHmac("sha256", signingSecret)
+    .update(`v0:${timestamp}:${body}`, "utf8")
+    .digest("hex")}`;
+
+  return new Request("https://example.test/api/slack/interactions", {
+    method: "POST",
+    headers: {
+      "content-type": "application/x-www-form-urlencoded",
+      "x-slack-request-timestamp": timestamp,
+      "x-slack-signature": signature,
+      ...(init.headers ?? {})
+    },
+    body
+  });
+}
