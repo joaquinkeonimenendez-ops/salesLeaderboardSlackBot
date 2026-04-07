@@ -12,12 +12,12 @@ import { handleEditCommand } from "./commands/edit.js";
 import { handleWeeklyUpdateCommand } from "./commands/weeklyupdate.js";
 
 const helpText = [
-  "*Commands:*",
+  "*Supported Commands:*",
   "*/sale* product, company, annual premium, effective start date (MM/DD/YYYY, optional)",
   "*/edit* <sale_id> - Edit or delete a past sale (Can only edit your own, admin can edit anyones)",
   "*/help* - Display a list of supported commands",
   "",
-  "*Admin only commands:*",
+  "*Admin Commands:*",
   "*/setleaderboard* - Sets the month-to-date leaderboard channel",
   "*/setsales* - Sets the sales channel",
   "*/setupdates* - Sets the weekly/monthly updates channel",
