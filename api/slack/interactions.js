@@ -339,7 +339,8 @@ async function handleEditSubmission(interactionPayload, supabase) {
     (async () => {
       const salesChannelId = await getSalesChannelId(supabase, workspaceId);
       if (salesChannelId) {
-        await postSlackMessage(salesChannelId, `EDITED | <@${submittingUserId}> edited sale ${saleId}. Product: ${productRaw} | Company: ${companyRaw} | Premium: ${formatCurrency(premiumResult.annualPremium)}`);
+        const effectiveLine = dateResult.effectiveStartDate ? ` | Effective: ${dateResult.effectiveStartDate}` : "";
+        await postSlackMessage(salesChannelId, `EDITED | <@${submittingUserId}> edited sale ${saleId}. Product: ${productRaw} | Company: ${companyRaw} | Premium: ${formatCurrency(premiumResult.annualPremium)}${effectiveLine}`);
       }
       await syncLeaderboardAfterSaleChange(supabase, workspaceId);
     })()
