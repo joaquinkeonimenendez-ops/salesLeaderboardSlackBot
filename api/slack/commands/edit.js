@@ -103,7 +103,7 @@ export async function handleEditCommandWithDependencies(payload, dependencies) {
   }
 
   if (sale.user_id !== payload.userId && !isAdminUser(payload.userId)) {
-    return ephemeralResponse("You are not authorized to update this sale. Only the user who recorded it or an admin can update or delete it.");
+    return ephemeralResponse("You are not authorized to edit this sale. Only the user who recorded it or an admin can edit or delete it.");
   }
 
   const blocks = buildSaleDetailsBlocks(sale, payload.channelId);

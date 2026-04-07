@@ -221,7 +221,7 @@ async function handleBlockAction(interactionPayload, supabase) {
     waitUntil(callSlackApi("chat.postEphemeral", {
       channel: channelId,
       user: userId,
-      text: "You are not authorized to update this sale. Only the user who recorded it or an admin can update or delete it."
+      text: "You are not authorized to edit this sale. Only the user who recorded it or an admin can edit or delete it."
     }));
     return new Response("", { status: 200 });
   }
@@ -252,7 +252,7 @@ async function handleBlockAction(interactionPayload, supabase) {
     waitUntil(callSlackApi("chat.postEphemeral", {
       channel: channelId,
       user: userId,
-      text: `Failed to open the update form.\n${result.error}`
+      text: `Failed to open the edit form.\n${result.error}`
     }));
   }
 
@@ -275,7 +275,7 @@ async function handleEditSubmission(interactionPayload, supabase) {
     return Response.json({
       response_action: "errors",
       errors: {
-        product_block: "You are not authorized to update this sale."
+        product_block: "You are not authorized to edit this sale."
       }
     });
   }
@@ -330,19 +330,23 @@ async function handleEditSubmission(interactionPayload, supabase) {
     return Response.json({
       response_action: "errors",
       errors: {
-        product_block: `Failed to update sale. ${updateError.message}`
+        product_block: `Failed to save changes. ${updateError.message}`
       }
     });
   }
 
   waitUntil(
     (async () => {
-      const salesChannelId = await getSalesChannelId(supabase, workspaceId);
-      if (salesChannelId) {
-        const effectiveLine = dateResult.effectiveStartDate ? ` | Effective: ${dateResult.effectiveStartDate}` : "";
-        await postSlackMessage(salesChannelId, `EDITED | <@${submittingUserId}> edited sale ${saleId}. Product: ${productRaw} | Company: ${companyRaw} | Premium: ${formatCurrency(premiumResult.annualPremium)}${effectiveLine}`);
+      try {
+        const salesChannelId = await getSalesChannelId(supabase, workspaceId);
+        if (salesChannelId) {
+          const effectiveLine = dateResult.effectiveStartDate ? ` | Effective: ${dateResult.effectiveStartDate}` : "";
+          await postSlackMessage(salesChannelId, `EDITED | <@${submittingUserId}> edited sale ${saleId}. Product: ${productRaw} | Company: ${companyRaw} | Premium: ${formatCurrency(premiumResult.annualPremium)}${effectiveLine}`);
+        }
+        await syncLeaderboardAfterSaleChange(supabase, workspaceId);
+      } catch (error) {
+        console.error(`Post-edit background task failed: ${error instanceof Error ? error.message : error}`);
       }
-      await syncLeaderboardAfterSaleChange(supabase, workspaceId);
     })()
   );
 
@@ -388,11 +392,15 @@ async function handleDeleteSubmission(interactionPayload, supabase) {
 
   waitUntil(
     (async () => {
-      const salesChannelId = await getSalesChannelId(supabase, workspaceId);
-      if (salesChannelId) {
-        await postSlackMessage(salesChannelId, `DELETED | <@${submittingUserId}> deleted sale ${saleId}.`);
+      try {
+        const salesChannelId = await getSalesChannelId(supabase, workspaceId);
+        if (salesChannelId) {
+          await postSlackMessage(salesChannelId, `DELETED | <@${submittingUserId}> deleted sale ${saleId}.`);
+        }
+        await syncLeaderboardAfterSaleChange(supabase, workspaceId);
+      } catch (error) {
+        console.error(`Post-delete background task failed: ${error instanceof Error ? error.message : error}`);
       }
-      await syncLeaderboardAfterSaleChange(supabase, workspaceId);
     })()
   );
 
