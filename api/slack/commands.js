@@ -17,7 +17,7 @@ const helpText = [
   "*/edit* <sale_id> - Edit or delete a past sale (Can only edit your own, admin can edit anyones)",
   "*/help* - Display a list of supported commands",
   "",
-  "*Admin Commands:*",
+  "*Admin Commands:* (Admin user ids are stored in env)",
   "*/setleaderboard* - Sets the month-to-date leaderboard channel",
   "*/setsales* - Sets the sales channel",
   "*/setupdates* - Sets the weekly/monthly updates channel",
